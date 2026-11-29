@@ -13,7 +13,7 @@
     pin: [["path", { d: "m8 3 8 0-1 7 3 3v2H6v-2l3-3-1-7ZM12 15v7" }]],
     close: [["path", { d: "m6 6 12 12M18 6 6 18" }]],
   };
-  let active, panel, hoverTimer, leaveTimer, frame, observer, pointer;
+  let active, panel, hoverTimer, frame, observer, pointer, buttons = 0;
 
   for (const [style, file] of [["normal", "wordcel-noto-sans.woff2"], ["italic", "wordcel-noto-sans-italic.woff2"]]) {
     const resource = chrome.runtime.getURL(file);
@@ -94,8 +94,9 @@
       const end = start + match[0].length;
       if (offset < start || offset > end) continue;
       const rects = rangeFor(node, start, end)?.getClientRects() || [];
-      if ([...rects].some(rect => x >= rect.left && x <= rect.right && y >= rect.top && y <= rect.bottom)) {
-        nearest = { node, line, start, end, video: videoId(), x, y };
+      const anchor = [...rects].find(rect => contains(rect, { x, y }));
+      if (anchor) {
+        nearest = { node, line, start, end, video: videoId(), x, y, anchor };
         break;
       }
     }
@@ -114,21 +115,47 @@
 
   function hide() {
     clearTimeout(hoverTimer);
-    cancelLeave();
     observer?.disconnect();
     CSS.highlights?.delete("shisuko-wordcel-word");
     panel?.remove();
     panel = active = null;
   }
 
-  function cancelLeave() {
-    clearTimeout(leaveTimer);
-    leaveTimer = undefined;
+  function contains(rect, point, margin = 0) {
+    return point && point.x >= rect.left - margin && point.x <= rect.right + margin
+      && point.y >= rect.top - margin && point.y <= rect.bottom + margin;
   }
 
-  function laterHide() {
-    if (!active || active.pinned || leaveTimer !== undefined) return;
-    leaveTimer = setTimeout(hide, 190);
+  function onEntryPath(rect, target, point) {
+    const edge = target.y < rect.top ? rect.top : rect.bottom;
+    if (target.y >= rect.top && target.y <= rect.bottom) return false;
+    const progress = (point.y - target.y) / (edge - target.y);
+    return progress >= 0 && progress <= 1
+      && point.x >= target.x + progress * (rect.left - target.x)
+      && point.x <= target.x + progress * (rect.right - target.x);
+  }
+
+  function checkCursorExit() {
+    if (!active || buttons || (active.pinned && active.result?.cursorExit?.enabled === false)) return;
+    const margin = active.result?.cursorExit?.margin ?? 60;
+    if (panel) {
+      const rect = panel.getBoundingClientRect();
+      if (contains(rect, pointer)) {
+        active.enteredPanel = true;
+        return;
+      }
+      if (contains(rect, pointer, margin) || (pointer && !active.enteredPanel
+          && (contains(active.anchor, pointer) || onEntryPath(rect, active, pointer)))) return;
+    } else if (contains(active.anchor, pointer, margin)) {
+      return;
+    }
+    hide();
+  }
+
+  function trackCursor(event) {
+    buttons = event.buttons;
+    pointer = event.clientX >= 0 && event.clientX < innerWidth && event.clientY >= 0 && event.clientY < innerHeight
+      ? { x: event.clientX, y: event.clientY } : null;
   }
 
   function call(payload) {
@@ -182,7 +209,7 @@
   function position() {
     if (!panel || !active) return;
     const visible = valid(active);
-    if ((!visible && !active.pinned) || !active.node.isConnected) return hide();
+    if (!active.node.isConnected) return hide();
     const range = visible ? rangeFor(active.node, active.start, active.end) : null;
     const rects = range?.getClientRects();
     if (rects?.length) active.anchor = [...rects].find(rect => active.y >= rect.top && active.y <= rect.bottom) || rects[0];
@@ -224,7 +251,6 @@
 
   function setPinned(target, pinned) {
     target.pinned = pinned;
-    cancelLeave();
     target.pinButton?.setAttribute("aria-pressed", String(pinned));
     if (!panel) return;
     if (!pinned && !valid(target)) return hide();
@@ -234,10 +260,7 @@
       target.body.scrollTop = 0;
     }
     position();
-    if (!pinned && panel) {
-      const under = pointer && document.elementFromPoint(pointer.x, pointer.y);
-      if (!panel.contains(under) && !target.node.contains(under)) laterHide();
-    }
+    if (!pinned) checkCursorExit();
   }
 
   function selectedDefinition() {
@@ -447,26 +470,40 @@
     panel = node;
     showBody(target);
     position();
+    checkCursorExit();
   }
 
   document.addEventListener("pointermove", event => {
     if (!event.isTrusted || event.pointerType === "touch") return;
-    pointer = { x: event.clientX, y: event.clientY };
-    if (panel?.contains(event.target)) return cancelLeave();
-    if (active?.pinned) return;
+    trackCursor(event);
+    if (buttons || active?.pinned || panel?.contains(event.target)) return checkCursorExit();
     const node = event.target.closest?.(subtitle);
     const hit = node && wordAt(node, event.clientX, event.clientY);
-    if (!hit) return laterHide();
-    cancelLeave();
+    if (!hit) return checkCursorExit();
     if (active?.node === hit.node && active.line === hit.line && active.start === hit.start && active.video === hit.video) return;
     hover(hit);
   }, true);
 
+  for (const type of ["pointerdown", "pointerup"]) {
+    document.addEventListener(type, event => {
+      if (!event.isTrusted || event.pointerType === "touch") return;
+      trackCursor(event);
+      if (type === "pointerup") checkCursorExit();
+    }, true);
+  }
+
   document.addEventListener("pointerout", event => {
-    if (event.isTrusted && !event.relatedTarget) {
+    if (event.isTrusted && event.pointerType !== "touch" && !event.relatedTarget) {
       pointer = null;
-      laterHide();
+      buttons = event.buttons;
+      checkCursorExit();
     }
+  });
+
+  window.addEventListener("blur", () => {
+    pointer = null;
+    buttons = 0;
+    checkCursorExit();
   });
 
   document.addEventListener("click", event => {
