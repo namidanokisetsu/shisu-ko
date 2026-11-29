@@ -24,14 +24,14 @@
   overflow: auto;
   padding: 3px 5px 6px;
   color: var(--wc-muted, #b8b8b8);
-  font-size: .86em;
+  font-size: .8em;
+  font-weight: 400;
   white-space: pre-line;
   overflow-wrap: anywhere;
 }
 
 .shisuko-wordcel-context strong {
-  color: var(--wc-text, #fff);
-  font-weight: 500;
+  font-weight: 700;
 }
 
 .shisuko-wordcel-body {

@@ -258,7 +258,11 @@
     applyAppearance(node, result.appearance);
     const context = element("div", "shisuko-wordcel-context");
     if (result.before) context.append(document.createTextNode(result.before + "\n"));
-    context.append(element("strong", "", target.line));
+    context.append(
+      document.createTextNode(target.line.slice(0, target.start)),
+      element("strong", "", target.line.slice(target.start, target.end)),
+      document.createTextNode(target.line.slice(target.end)),
+    );
     if (result.after) context.append(document.createTextNode("\n" + result.after));
     const body = element("div", "shisuko-wordcel-body");
     const status = element("span", "shisuko-wordcel-status");
