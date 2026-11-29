@@ -1,0 +1,183 @@
+"""Local Wordcel lookup for the Turkish Shisu-ko launcher."""
+import atexit
+import ipaddress
+import json
+import logging
+import math
+import os
+from pathlib import Path
+import queue
+import subprocess
+import tempfile
+from threading import Lock, Thread
+
+
+PATH = "/wordcel"
+ORIGIN = "chrome-extension://kjdgcecmoeakmeclhpeahjempipflaoo"
+log = logging.getLogger(__name__)
+
+
+class Worker:
+    def __init__(self, python):
+        self.python = python
+        self.lock = Lock()
+        self.process = None
+        self.responses = None
+        atexit.register(self.close)
+
+    def start(self):
+        if self.process is not None and self.process.poll() is None:
+            return
+        if not self.python.is_file():
+            raise OSError("Wordcel’s local Python environment is missing.")
+        self.responses = queue.Queue()
+        self.process = subprocess.Popen(
+            [str(self.python), "-X", "utf8", "-m", "wordcel.scripts.browser_lookup"],
+            stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True, encoding="utf-8", bufsize=1,
+            creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0),
+        )
+        Thread(target=self.read_responses, args=(self.process.stdout, self.responses), daemon=True).start()
+
+    @staticmethod
+    def read_responses(stream, responses):
+        with stream:
+            for line in stream:
+                responses.put(line)
+        responses.put(None)
+
+    def close(self):
+        process, self.process = self.process, None
+        if process is not None and process.poll() is None:
+            process.terminate()
+            process.wait(timeout=3)
+        if process is not None:
+            process.stdin.close()
+
+    def request(self, payload):
+        with self.lock:
+            self.start()
+            try:
+                self.process.stdin.write(json.dumps(payload, ensure_ascii=False) + "\n")
+                self.process.stdin.flush()
+                line = self.responses.get(timeout=15)
+                if line is None:
+                    raise OSError("Wordcel’s lookup process stopped.")
+                return json.loads(line)
+            except (OSError, ValueError, queue.Empty):
+                self.close()
+                raise
+
+
+def subtitle_context(server, app, request):
+    video_id, line, time = request.get("video"), request["line"], request.get("time")
+    if not isinstance(video_id, str) or not server.VIDEO_ID_RE.fullmatch(video_id):
+        return None, None, []
+    with app.lock:
+        session = app.sessions.get(video_id)
+    if session is None:
+        return None, None, []
+    with session.lock:
+        cues = sorted(session.cues, key=lambda cue: cue["start"])
+        if request["action"] == "mine":
+            if request.get("session") != session.token:
+                return None, None, []
+            cue = next((cue for cue in cues if cue["id"] == request.get("cue") and cue["text"] == line), None)
+        else:
+            time = time if type(time) in (int, float) and math.isfinite(time) and not session.live else session.want_t
+            cue = min((cue for cue in cues if cue["text"] == line),
+                      key=lambda cue: abs(cue["start"] - time), default=None)
+        if cue is None:
+            return None, None, []
+        index = cues.index(cue)
+        return session, cue, cues[max(0, index - 1):index + 2]
+
+
+def prepare_media(server, app, session, cue, neighbors, directory):
+    if app.miner is None:
+        return {}
+    with session.lock:
+        settings = session.anki or server.ANKI_SETTINGS_DEFAULT
+    media = {}
+    span = {"start": neighbors[0]["start"], "end": neighbors[-1]["end"]}
+    start, end = server.clip_span(span, settings["pad_ms"])
+    connected = all(b["start"] - a["end"] <= server.MINE_CONTEXT_GAP
+                    for a, b in zip(neighbors, neighbors[1:]))
+    if not connected or end - start > server.MAX_CLIP_SECONDS:
+        start, end = server.clip_span(cue, settings["pad_ms"])
+    try:
+        data, _, extension = app.clip(session.video_id, start, end, settings["format"])
+        path = Path(directory) / f"sentence.{extension}"
+        path.write_bytes(data)
+        media["sentence_audio"] = {"path": str(path), "field": settings["audio"]}
+    except (server.ClipNotReady, ValueError, OSError) as error:
+        log.info("Wordcel sentence audio unavailable: %s", error)
+    if app.miner.frames is not None:
+        picture = app.miner.picture(session, cue)
+        if picture:
+            path = Path(directory) / "picture.jpg"
+            path.write_bytes(picture)
+            media["picture"] = {"path": str(path), "field": settings["picture"]}
+    return media
+
+
+def install(server, wordcel_python, extension_origin=ORIGIN):
+    worker = Worker(wordcel_python)
+    try:
+        worker.start()
+    except OSError as error:
+        log.warning("Wordcel lookup unavailable: %s", error)
+
+    class LookupHandler(server.Handler):
+        def do_POST(self):
+            if self.path != PATH:
+                return super().do_POST()
+            origin = self.headers.get("Origin")
+            if (not ipaddress.ip_address(self.client_address[0]).is_loopback
+                    or origin not in (None, extension_origin)
+                    or self.headers.get("X-Shisuko-Wordcel") != "1"):
+                return self._json(403, {"ok": False, "error": "Lookup caller not allowed."}, close=True)
+            try:
+                length = int(self.headers.get("Content-Length", "0"))
+                if not 0 < length <= 12000:
+                    return self._json(400, {"ok": False, "error": "Invalid lookup size."}, close=True)
+                request = json.loads(self.rfile.read(length))
+                if not isinstance(request, dict):
+                    raise ValueError("Invalid lookup request.")
+                action = request.get("action")
+                if action == "browse":
+                    return self._json(200, worker.request({"action": "browse", "note": request.get("note")}))
+                if action not in ("lookup", "mine"):
+                    raise ValueError("Unknown lookup action.")
+                line, start, end = request.get("line"), request.get("start"), request.get("end")
+                if (not isinstance(line, str) or len(line) > 2000 or type(start) is not int
+                        or type(end) is not int or not 0 <= start < end <= len(line) or end - start > 64):
+                    raise ValueError("Invalid subtitle word.")
+                session, cue, neighbors = subtitle_context(server, self.app, request)
+                context = "\n".join(c["text"].strip() for c in neighbors) if cue else line
+                payload = dict(action=action, line=line, start=start, end=end)
+                if action == "lookup":
+                    result = worker.request(payload)
+                    middle = neighbors.index(cue) if cue else 0
+                    return self._json(200, dict(result, context=context, cue=cue["id"] if cue else None,
+                                                session=session.token if session else None,
+                                                before=neighbors[middle - 1]["text"] if middle else "",
+                                                after=neighbors[middle + 1]["text"] if middle + 1 < len(neighbors) else ""))
+                term, reading, selection = (request.get(key, "") for key in ("term", "reading", "selection"))
+                if not all(isinstance(value, str) and len(value) <= 1000 for value in (term, reading, selection)):
+                    raise ValueError("Invalid Anki selection.")
+                if not cue:
+                    raise ValueError("The subtitle changed. Hover over the word again.")
+                with tempfile.TemporaryDirectory(prefix="shisuko-wordcel-") as directory:
+                    media = prepare_media(server, self.app, session, cue, neighbors, directory)
+                    result = worker.request(dict(payload, context=context, media=media, term=term,
+                                                 reading=reading, selection=selection))
+                if result.get("ok") and self.app.miner is not None:
+                    log.info("Wordcel saved note %s from %s at %.2f", result["note"], session.video_id, cue["start"])
+                self._json(200, result)
+            except (ValueError, UnicodeError) as error:
+                self._json(400, {"ok": False, "error": str(error)})
+            except (OSError, queue.Empty) as error:
+                log.warning("Wordcel request failed: %s", error)
+                self._json(503, {"ok": False, "error": "Wordcel lookup is temporarily unavailable."})
+
+    server.Handler = LookupHandler

@@ -1,0 +1,10 @@
+.shisuko-mine,
+.shisuko-drag,
+.shisuko-line-mine {
+    display: none !important;
+}
+
+.html5-video-player .shisuko-root .shisuko-subwrap:not(.shisuko-dock-top, .shisuko-vertical) {
+    bottom: max(var(--shisuko-sub-bottom, 11%), 60px);
+    transition: none;
+}
