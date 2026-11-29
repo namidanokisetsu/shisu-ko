@@ -174,9 +174,10 @@ def install(server, wordcel_python, extension_origin=ORIGIN):
                     raise ValueError("Invalid Anki selection.")
                 if not cue:
                     raise ValueError("The subtitle changed. Hover over the word again.")
+                sentence = " ".join(context.split())
                 with tempfile.TemporaryDirectory(prefix="shisuko-wordcel-") as directory:
                     media = prepare_media(server, self.app, session, cue, neighbors, directory)
-                    result = worker.request(dict(payload, context=context, media=media, term=term,
+                    result = worker.request(dict(payload, context=sentence, media=media, term=term,
                                                  reading=reading, selection=selection))
                 if result.get("ok") and self.app.miner is not None:
                     log.info("Wordcel saved note %s from %s at %.2f", result["note"], session.video_id, cue["start"])

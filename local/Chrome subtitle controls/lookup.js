@@ -346,14 +346,6 @@
         header.append(node);
         if (entryIndex) root.append(element("hr", "shisuko-wordcel-headword-separator"));
         const entry = result.entries[entryIndex++];
-        if (expanded && entry) {
-          header.append(button("audio", "Play pronunciation", async control => {
-            control.disabled = true;
-            const answer = await call({ ...target.request, action: "audio", term: entry.term, reading: entry.reading });
-            control.disabled = false;
-            if (!answer?.ok) target.status.textContent = answer?.error || "Could not play the pronunciation.";
-          }));
-        }
         if (expanded && entry && result.anki && target.result.cue != null) {
           const key = JSON.stringify([entry.term, entry.reading]);
           const known = target.notes.get(key);
@@ -366,6 +358,14 @@
           add.disabled = known === null;
           if (known) add.dataset.note = known;
           header.append(add);
+        }
+        if (expanded && entry) {
+          header.append(button("audio", "Play pronunciation", async control => {
+            control.disabled = true;
+            const answer = await call({ ...target.request, action: "audio", term: entry.term, reading: entry.reading });
+            control.disabled = false;
+            if (!answer?.ok) target.status.textContent = answer?.error || "Could not play the pronunciation.";
+          }));
         }
         root.append(header);
       } else if (source) {
