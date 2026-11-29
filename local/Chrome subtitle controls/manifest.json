@@ -1,9 +1,15 @@
 {
   "manifest_version": 3,
   "name": "Shisu-ko subtitle controls",
-  "version": "1.2.1",
+  "version": "1.2.2",
   "host_permissions": ["http://127.0.0.1:8790/*"],
   "background": { "service_worker": "background.js" },
+  "web_accessible_resources": [
+    {
+      "resources": ["wordcel-noto-sans.woff2", "wordcel-noto-sans-italic.woff2"],
+      "matches": ["https://www.youtube.com/*"]
+    }
+  ],
   "content_scripts": [
     {
       "matches": ["https://www.youtube.com/*"],

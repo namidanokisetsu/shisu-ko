@@ -2,14 +2,14 @@
   position: fixed;
   z-index: 20;
   box-sizing: border-box;
-  inline-size: min(360px, calc(100vw - 16px));
+  inline-size: min(480px, calc(100vw - 16px));
   padding: 7px;
   border: 1px solid color-mix(in srgb, var(--wc-bg, #000) 75%, var(--wc-text, #fff));
   border-radius: 8px;
   background: color-mix(in srgb, var(--wc-bg, #000) var(--wc-opacity, 98%), transparent);
   color: var(--wc-text, #fff);
   box-shadow: 0 4px 16px #0004;
-  font: 400 var(--wc-definition-size, 15px)/1.5 var(--wc-font, "Noto Sans"), system-ui, sans-serif;
+  font: 400 var(--wc-definition-size, 15px)/1.5 var(--wc-font, "Wordcel Noto Sans"), system-ui, sans-serif;
   font-variant: normal;
   text-align: start;
   text-shadow: none;
@@ -26,7 +26,6 @@
   color: var(--wc-muted, #b8b8b8);
   font-size: .8em;
   font-weight: 400;
-  white-space: pre-line;
   overflow-wrap: anywhere;
 }
 
@@ -41,6 +40,10 @@
   border-block: 1px solid color-mix(in srgb, var(--wc-bg, #000) 78%, var(--wc-text, #fff));
 }
 
+.shisuko-wordcel-body p {
+  margin: 2px 0;
+}
+
 .shisuko-wordcel-header,
 .shisuko-wordcel-actions {
   display: flex;
@@ -52,30 +55,55 @@
   flex: 1;
   color: var(--wc-word, #fff);
   font-size: var(--wc-heading-size, 22px);
-  font-weight: 600;
+  font-weight: 400;
+  line-height: 1.15;
+  margin: 0;
 }
 
-.shisuko-wordcel-source {
-  color: var(--wc-muted, #b8b8b8);
-  font-size: .81em;
+.shisuko-wordcel :is(.shisuko-wordcel-source, .shisuko-wordcel-part-of-speech, .shisuko-wordcel-metadata) {
+  color: color-mix(in srgb, var(--wc-text, #fff) 70%, var(--wc-bg, #000));
+  margin: 1px 0;
 }
 
-.shisuko-wordcel-entry + .shisuko-wordcel-entry {
-  margin-block-start: 8px;
-}
-
-.shisuko-wordcel-entry details {
-  margin: 2px 0 6px;
-}
-
-.shisuko-wordcel-entry summary {
+.shisuko-wordcel:not([data-pinned]) {
+  inline-size: max-content;
   cursor: pointer;
 }
 
-.shisuko-wordcel-entry ul {
-  margin: 1px 0 4px;
-  padding-inline-start: 20px;
+.shisuko-wordcel:not([data-pinned]) :is(
+  .shisuko-wordcel-context,
+  .shisuko-wordcel-actions
+) {
+  display: none;
+}
+
+.shisuko-wordcel:not([data-pinned]) .shisuko-wordcel-body {
+  padding: 0 3px;
+  border: 0;
+}
+
+.shisuko-wordcel-dictionary {
+  margin: 3px 0;
+}
+
+.shisuko-wordcel-dictionary summary {
+  font-size: .81em;
+  cursor: pointer;
+}
+
+.shisuko-wordcel-body :is(ul, ol) {
+  margin: 2px 0 4px;
+  padding-inline-start: 16px;
   overflow-wrap: anywhere;
+}
+
+.shisuko-wordcel-body li {
+  margin: 1px 0;
+}
+
+.shisuko-wordcel-body hr {
+  border: 0;
+  height: 1px;
 }
 
 .shisuko-wordcel-actions {
@@ -111,6 +139,24 @@
   cursor: default;
 }
 
+.shisuko-wordcel button.shisuko-wordcel-disclosure {
+  display: inline;
+  inline-size: auto;
+  block-size: auto;
+  padding: 0 2px;
+  color: var(--wc-word, #fff);
+  font: inherit;
+}
+
+.shisuko-wordcel-disclosure::before {
+  content: "▸ ";
+  color: var(--wc-muted, #b8b8b8);
+}
+
+.shisuko-wordcel-disclosure[aria-expanded="true"]::before {
+  content: "▾ ";
+}
+
 .shisuko-wordcel button svg {
   inline-size: 17px;
   block-size: 17px;
@@ -125,5 +171,4 @@
 
 ::highlight(shisuko-wordcel-word) {
   background: #e9bd5069;
-  text-decoration: underline;
 }

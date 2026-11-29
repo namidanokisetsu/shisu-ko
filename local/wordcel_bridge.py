@@ -156,6 +156,8 @@ def install(server, wordcel_python, extension_origin=ORIGIN):
                 context = "\n".join(c["text"].strip() for c in neighbors) if cue else line
                 payload = dict(action=action, line=line, start=start, end=end)
                 if action == "lookup":
+                    if request.get("view") in ("peek", "pinned"):
+                        payload.update(view=request["view"], details=request.get("details", []))
                     result = worker.request(payload)
                     middle = neighbors.index(cue) if cue else 0
                     return self._json(200, dict(result, context=context, cue=cue["id"] if cue else None,

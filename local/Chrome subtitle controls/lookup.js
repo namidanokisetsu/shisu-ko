@@ -4,6 +4,7 @@
   const subtitle = ".shisuko-subtext";
   const panelClass = "shisuko-wordcel";
   const wordPattern = /[\p{L}\p{M}]+(?:['’ʼ][\p{L}\p{M}]+)*/gu;
+  const documentTags = new Set("b br div em h2 hr i li ol p small span strong sub sup table tbody td th thead tr u ul".split(" "));
   const icons = {
     anki: [["circle", { cx: 12, cy: 12, r: 10 }], ["path", { d: "M7 12h10M12 7v10" }]],
     saved: [["circle", { cx: 12, cy: 12, r: 10 }], ["path", { d: "m7 12 3 3 7-7" }]],
@@ -11,7 +12,13 @@
     pin: [["path", { d: "m8 3 8 0-1 7 3 3v2H6v-2l3-3-1-7ZM12 15v7" }]],
     close: [["path", { d: "m6 6 12 12M18 6 6 18" }]],
   };
-  let active, panel, hoverTimer, leaveTimer, frame, observer;
+  let active, panel, hoverTimer, leaveTimer, frame, observer, pointer;
+
+  for (const [style, file] of [["normal", "wordcel-noto-sans.woff2"], ["italic", "wordcel-noto-sans-italic.woff2"]]) {
+    const resource = chrome.runtime.getURL(file);
+    document.fonts.add(new FontFace("Wordcel Noto Sans", `url("${resource}") format("woff2")`,
+                                     { style, weight: "100 900", display: "swap" }));
+  }
 
   function element(tag, className, text) {
     const node = document.createElement(tag);
@@ -106,16 +113,20 @@
 
   function hide() {
     clearTimeout(hoverTimer);
-    clearTimeout(leaveTimer);
+    cancelLeave();
     observer?.disconnect();
     CSS.highlights?.delete("shisuko-wordcel-word");
     panel?.remove();
     panel = active = null;
   }
 
-  function laterHide() {
-    if (active?.pinned || !active) return;
+  function cancelLeave() {
     clearTimeout(leaveTimer);
+    leaveTimer = undefined;
+  }
+
+  function laterHide() {
+    if (!active || active.pinned || leaveTimer !== undefined) return;
     leaveTimer = setTimeout(hide, 190);
   }
 
@@ -138,7 +149,7 @@
     hoverTimer = setTimeout(async () => {
       if (active !== target || !valid(target)) return;
       target.request = lookupRequest(target);
-      const result = await call({ action: "lookup", ...target.request });
+      const result = await call({ action: "lookup", view: "peek", ...target.request });
       if (active !== target || !valid(target)) return;
       if (!result?.ok) {
         if (result?.error !== "Wordcel lookup is temporarily unavailable.") return;
@@ -157,7 +168,8 @@
       node.style.setProperty("--wc-opacity", Math.min(100, Math.max(0, appearance.opacity / 2.55)) + "%");
     }
     if (/^[\p{L}\p{N} ()._-]{1,80}$/u.test(appearance.family)) {
-      node.style.setProperty("--wc-font", '"' + appearance.family + '"');
+      const family = appearance.family === "Noto Sans" ? "Wordcel Noto Sans" : appearance.family;
+      node.style.setProperty("--wc-font", '"' + family + '"');
     }
     for (const [key, name, min, max] of [["headingSize", "heading", 16, 36], ["definitionSize", "definition", 12, 24]]) {
       if (typeof appearance[key] === "number") {
@@ -186,7 +198,7 @@
     const gap = 4;
     const above = Math.max(0, word.top - top - 8);
     const below = Math.max(0, bottom - word.bottom - 8);
-    panel.style.inlineSize = Math.max(0, Math.min(360, right - left - 16)) + "px";
+    panel.style.maxInlineSize = Math.max(0, Math.min(480, right - left - 16)) + "px";
     const body = panel.querySelector(".shisuko-wordcel-body");
     const chromeHeight = panel.offsetHeight - body.offsetHeight;
     const desired = chromeHeight + body.scrollHeight + 2;
@@ -211,10 +223,20 @@
 
   function setPinned(target, pinned) {
     target.pinned = pinned;
-    clearTimeout(leaveTimer);
+    cancelLeave();
     target.pinButton?.setAttribute("aria-pressed", String(pinned));
+    if (!panel) return;
     if (!pinned && !valid(target)) return hide();
-    if (!pinned && panel && !panel.matches(":hover") && !target.node.matches(":hover")) laterHide();
+    panel.toggleAttribute("data-pinned", pinned);
+    showBody(target);
+    if (!pinned) {
+      target.body.scrollTop = 0;
+    }
+    position();
+    if (!pinned && panel) {
+      const under = pointer && document.elementFromPoint(pointer.x, pointer.y);
+      if (!panel.contains(under) && !target.node.contains(under)) laterHide();
+    }
   }
 
   function selectedDefinition() {
@@ -234,6 +256,8 @@
 
   async function mine(target, entry, node, status) {
     const selection = selectedDefinition();
+    const key = node.dataset.entry;
+    target.notes.set(key, null);
     setPinned(target, true);
     node.disabled = true;
     status.textContent = "Adding to Anki…";
@@ -241,57 +265,156 @@
       ...target.request, action: "mine", session: target.result.session, cue: target.result.cue,
       term: entry.term, reading: entry.reading, selection,
     });
-    node.disabled = false;
+    const controls = [...target.expanded.querySelectorAll("[data-entry]")].filter(control => control.dataset.entry === key);
+    for (const control of controls) control.disabled = false;
     if (!result?.ok) {
+      target.notes.delete(key);
       status.textContent = result?.error || "Could not reach Wordcel.";
       return;
     }
     status.textContent = "Added to Anki";
-    setIcon(node, "saved", "Show in Anki");
-    node.dataset.note = result.note;
+    target.notes.set(key, result.note);
+    for (const control of controls) {
+      setIcon(control, "saved", "Show in Anki");
+      control.dataset.note = result.note;
+    }
+  }
+
+  function renderNode(fragment, target) {
+    if (typeof fragment === "string") return document.createTextNode(fragment);
+    const [tag, props, children] = fragment;
+    if (!documentTags.has(tag)) return document.createDocumentFragment();
+    const disclosure = props.action && /^(?:details|inflections):[\d:]+$/.test(props.action);
+    const node = element(disclosure ? "button" : tag, props.class ? "shisuko-wordcel-" + props.class : "");
+    for (const [name, value] of Object.entries(props.style || {})) node.style.setProperty(name, value);
+    if (props.title) node.title = props.title;
+    if (disclosure) {
+      node.type = "button";
+      node.classList.add("shisuko-wordcel-disclosure");
+      node.dataset.action = props.action;
+      node.setAttribute("aria-expanded", String(props.open));
+      node.addEventListener("click", event => {
+        if (!event.isTrusted || !target.pinned) return;
+        if (target.details.has(props.action)) target.details.delete(props.action);
+        else target.details.add(props.action);
+        loadPinned(target, props.action);
+      });
+    }
+    for (const child of children) node.append(renderNode(child, target));
+    return node;
+  }
+
+  function renderBody(target, result, expanded) {
+    const root = document.createDocumentFragment();
+    let section = root;
+    let entryIndex = 0;
+    for (const fragment of result.content || []) {
+      const isNode = Array.isArray(fragment);
+      const heading = isNode && fragment[0] === "h2";
+      const source = isNode && fragment[0] === "p" && fragment[2].find(
+        child => Array.isArray(child) && child[1].action?.startsWith("collapse:")
+      );
+      const node = renderNode(fragment, target);
+      if (heading) {
+        section = root;
+        node.classList.add("shisuko-wordcel-heading");
+        const header = element("div", "shisuko-wordcel-header");
+        header.append(node);
+        const entry = result.entries[entryIndex++];
+        if (expanded && entry && result.anki && target.result.cue != null) {
+          const key = JSON.stringify([entry.term, entry.reading]);
+          const known = target.notes.get(key);
+          const add = button(known ? "saved" : "anki", known ? "Show in Anki" : "Add to Anki", async control => {
+            if (!control.dataset.note) return mine(target, entry, control, target.status);
+            const answer = await call({ action: "browse", note: Number(control.dataset.note) });
+            if (!answer?.ok) target.status.textContent = answer?.error || "Could not open Anki.";
+          });
+          add.dataset.entry = key;
+          add.disabled = known === null;
+          if (known) add.dataset.note = known;
+          header.append(add);
+        }
+        root.append(header);
+      } else if (source) {
+        const details = element("details", "shisuko-wordcel-dictionary");
+        const key = source[1].action;
+        details.open = !target.closed.has(key);
+        details.append(element("summary", "shisuko-wordcel-source", node.textContent.trim()));
+        details.addEventListener("toggle", () => {
+          if (details.open) target.closed.delete(key);
+          else target.closed.add(key);
+          schedulePosition();
+        });
+        root.append(details);
+        section = details;
+      } else {
+        section.append(node);
+      }
+    }
+    if (!root.hasChildNodes()) root.append(element("div", "", result.message || "No entry found."));
+    return root;
+  }
+
+  async function loadPinned(target, focusAction) {
+    const detailKeys = [...target.details].sort();
+    const key = detailKeys.join(",");
+    if (target.loadedDetails === key || target.loadingDetails === key) return;
+    const request = {};
+    target.pinnedRequest = request;
+    target.loadingDetails = key;
+    const result = await call({ ...target.request, action: "lookup", view: "pinned", details: detailKeys });
+    if (active !== target || target.pinnedRequest !== request) return;
+    target.loadingDetails = undefined;
+    if (!result?.ok || !result.content) {
+      target.status.textContent = result?.error || "Could not load the dictionary entries.";
+      return;
+    }
+    target.loadedDetails = key;
+    const scroll = target.body.scrollTop;
+    target.expanded.replaceChildren(renderBody(target, result, true));
+    showBody(target);
+    if (target.pinned) {
+      position();
+      target.body.scrollTop = scroll;
+      if (focusAction) {
+        target.expanded.querySelector(`[data-action="${CSS.escape(focusAction)}"]`)?.focus({ preventScroll: true });
+      }
+    }
+  }
+
+  function showBody(target) {
+    const expanded = target.pinned && target.loadedDetails !== undefined;
+    target.preview.hidden = Boolean(expanded);
+    target.expanded.hidden = !expanded;
+    if (target.pinned) loadPinned(target);
   }
 
   function show(target, result) {
     target.result = result;
+    target.notes = new Map();
+    target.details = new Set();
+    target.closed = new Set();
     const node = element("section", panelClass);
     node.setAttribute("aria-label", "Wordcel lookup");
+    node.toggleAttribute("data-pinned", Boolean(target.pinned));
     applyAppearance(node, result.appearance);
     const context = element("div", "shisuko-wordcel-context");
-    if (result.before) context.append(document.createTextNode(result.before + "\n"));
+    if (result.before) context.append(document.createTextNode(result.before.trim() + " "));
     context.append(
       document.createTextNode(target.line.slice(0, target.start)),
       element("strong", "", target.line.slice(target.start, target.end)),
       document.createTextNode(target.line.slice(target.end)),
     );
-    if (result.after) context.append(document.createTextNode("\n" + result.after));
+    if (result.after) context.append(document.createTextNode(" " + result.after.trim()));
     const body = element("div", "shisuko-wordcel-body");
     const status = element("span", "shisuko-wordcel-status");
     status.setAttribute("role", "status");
-    for (const entry of result.entries) {
-      const item = element("div", "shisuko-wordcel-entry");
-      const header = element("div", "shisuko-wordcel-header");
-      header.append(element("strong", "shisuko-wordcel-heading", entry.term));
-      if (result.anki && result.cue != null) {
-        header.append(button("anki", "Add to Anki", async control => {
-          if (!control.dataset.note) return mine(target, entry, control, status);
-          const answer = await call({ action: "browse", note: Number(control.dataset.note) });
-          if (!answer?.ok) status.textContent = answer?.error || "Could not open Anki.";
-        }));
-      }
-      item.append(header);
-      if (entry.reading && entry.reading !== entry.term) item.append(element("div", "shisuko-wordcel-source", entry.reading));
-      entry.definitions.forEach(({ source, lines }, index) => {
-        const details = element("details");
-        details.open = index === 0;
-        details.addEventListener("toggle", schedulePosition);
-        const list = element("ul");
-        for (const line of lines) list.append(element("li", "", line));
-        details.append(element("summary", "shisuko-wordcel-source", source), list);
-        item.append(details);
-      });
-      body.append(item);
-    }
-    if (!result.entries.length) body.append(element("div", "", result.message || "No entry found."));
+    target.body = body;
+    target.status = status;
+    target.preview = element("div");
+    target.preview.append(renderBody(target, result, false));
+    target.expanded = element("div");
+    body.append(target.preview, target.expanded);
     const actions = element("div", "shisuko-wordcel-actions");
     const copy = button("copy", "Copy sentence (Ctrl+C)", () => copyContext(target));
     target.pinButton = button("pin", "Pin lookup", () => setPinned(target, !target.pinned));
@@ -301,32 +424,39 @@
     for (const event of ["mousedown", "mouseup", "click", "dblclick", "wheel", "keydown"]) {
       node.addEventListener(event, e => e.stopPropagation());
     }
-    node.addEventListener("focusout", () => {
-      if (!node.matches(":hover") && !target.node.matches(":hover")) laterHide();
+    node.addEventListener("click", event => {
+      if (!event.isTrusted || target.pinned || event.target.closest("button")
+          || !window.getSelection()?.isCollapsed) return;
+      event.preventDefault();
+      setPinned(target, true);
     });
     target.node.closest(".shisuko-sub").append(node);
     observer = new MutationObserver(schedulePosition);
     observer.observe(target.node, { subtree: true, childList: true, characterData: true });
     observer.observe(target.node.closest(".shisuko-sub"), { attributes: true, attributeFilter: ["class"] });
-    target.status = status;
     panel = node;
+    showBody(target);
     position();
   }
 
   document.addEventListener("pointermove", event => {
     if (!event.isTrusted || event.pointerType === "touch") return;
-    if (panel?.contains(event.target)) return clearTimeout(leaveTimer);
-    if (active?.pinned || panel?.contains(document.activeElement)) return;
+    pointer = { x: event.clientX, y: event.clientY };
+    if (panel?.contains(event.target)) return cancelLeave();
+    if (active?.pinned) return;
     const node = event.target.closest?.(subtitle);
     const hit = node && wordAt(node, event.clientX, event.clientY);
     if (!hit) return laterHide();
-    clearTimeout(leaveTimer);
+    cancelLeave();
     if (active?.node === hit.node && active.line === hit.line && active.start === hit.start && active.video === hit.video) return;
     hover(hit);
   }, true);
 
   document.addEventListener("pointerout", event => {
-    if (event.isTrusted && !event.relatedTarget) laterHide();
+    if (event.isTrusted && !event.relatedTarget) {
+      pointer = null;
+      laterHide();
+    }
   });
 
   document.addEventListener("click", event => {
@@ -354,7 +484,7 @@
       hide();
     }
     if (event.code !== "KeyC" || !(event.ctrlKey || event.metaKey) || event.altKey || event.shiftKey
-        || !panel || !active.result.context || !window.getSelection()?.isCollapsed
+        || !panel || !active.pinned || !active.result.context || !window.getSelection()?.isCollapsed
         || event.target.closest?.("input, textarea, [contenteditable]")) return;
     event.preventDefault();
     event.stopPropagation();
