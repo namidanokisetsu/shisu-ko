@@ -146,15 +146,20 @@ def install(server, wordcel_python, extension_origin=ORIGIN):
                 action = request.get("action")
                 if action == "browse":
                     return self._json(200, worker.request({"action": "browse", "note": request.get("note")}))
-                if action not in ("lookup", "mine"):
+                if action not in ("lookup", "mine", "audio"):
                     raise ValueError("Unknown lookup action.")
                 line, start, end = request.get("line"), request.get("start"), request.get("end")
                 if (not isinstance(line, str) or len(line) > 2000 or type(start) is not int
                         or type(end) is not int or not 0 <= start < end <= len(line) or end - start > 64):
                     raise ValueError("Invalid subtitle word.")
+                payload = dict(action=action, line=line, start=start, end=end)
+                if action == "audio":
+                    term, reading = request.get("term"), request.get("reading", "")
+                    if not all(isinstance(value, str) and len(value) <= 128 for value in (term, reading)):
+                        raise ValueError("Invalid pronunciation entry.")
+                    return self._json(200, worker.request(dict(payload, term=term, reading=reading)))
                 session, cue, neighbors = subtitle_context(server, self.app, request)
                 context = "\n".join(c["text"].strip() for c in neighbors) if cue else line
-                payload = dict(action=action, line=line, start=start, end=end)
                 if action == "lookup":
                     if request.get("view") in ("peek", "pinned"):
                         payload.update(view=request["view"], details=request.get("details", []))

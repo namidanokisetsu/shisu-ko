@@ -7,6 +7,7 @@
   const documentTags = new Set("b br div em h2 hr i li ol p small span strong sub sup table tbody td th thead tr u ul".split(" "));
   const icons = {
     anki: [["circle", { cx: 12, cy: 12, r: 10 }], ["path", { d: "M7 12h10M12 7v10" }]],
+    audio: [["path", { d: "M2 9h4l6-4v14l-6-4H2ZM16 8c3 2 3 6 0 8M19 3c5 4.5 5 13.5 0 18" }]],
     saved: [["circle", { cx: 12, cy: 12, r: 10 }], ["path", { d: "m7 12 3 3 7-7" }]],
     copy: [["rect", { x: 8, y: 8, width: 12, height: 12, rx: 1.5 }], ["path", { d: "M16 8V4H4v12h4" }]],
     pin: [["path", { d: "m8 3 8 0-1 7 3 3v2H6v-2l3-3-1-7ZM12 15v7" }]],
@@ -272,7 +273,7 @@
       status.textContent = result?.error || "Could not reach Wordcel.";
       return;
     }
-    status.textContent = "Added to Anki";
+    status.textContent = result.sentence_audio === false ? "Added to Anki. Sentence audio unavailable." : "Added to Anki";
     target.notes.set(key, result.note);
     for (const control of controls) {
       setIcon(control, "saved", "Show in Anki");
@@ -320,7 +321,16 @@
         node.classList.add("shisuko-wordcel-heading");
         const header = element("div", "shisuko-wordcel-header");
         header.append(node);
+        if (entryIndex) root.append(element("hr", "shisuko-wordcel-headword-separator"));
         const entry = result.entries[entryIndex++];
+        if (expanded && entry) {
+          header.append(button("audio", "Play pronunciation", async control => {
+            control.disabled = true;
+            const answer = await call({ ...target.request, action: "audio", term: entry.term, reading: entry.reading });
+            control.disabled = false;
+            if (!answer?.ok) target.status.textContent = answer?.error || "Could not play the pronunciation.";
+          }));
+        }
         if (expanded && entry && result.anki && target.result.cue != null) {
           const key = JSON.stringify([entry.term, entry.reading]);
           const known = target.notes.get(key);
