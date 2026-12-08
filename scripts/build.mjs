@@ -8,6 +8,10 @@ const sourceDir = join(root, "addon");
 const distDir = join(root, "dist");
 const ignored = new Set(["tests", ".DS_Store"]);
 const CHROME_MAX_SUGGESTED_KEYS = 4;
+const turkishChromeId = process.env.SHISUKO_TURKISH_CHROME_ID;
+if (turkishChromeId && !/^[a-p]{32}$/.test(turkishChromeId)) {
+  throw new Error("SHISUKO_TURKISH_CHROME_ID must be a Chrome extension ID");
+}
 
 function parseArgs() {
   const args = process.argv.slice(2);
@@ -99,7 +103,15 @@ async function buildBrowser(browser, version) {
     await mkdir(join(target, ".."), { recursive: true });
     await cp(path, target);
   }
-  if (browser === "chrome") await writeFile(join(out, "manifest.json"), `${JSON.stringify(chromeManifest(await loadManifest()), null, 2)}\n`);
+  if (browser === "chrome") {
+    await writeFile(join(out, "manifest.json"), `${JSON.stringify(chromeManifest(await loadManifest()), null, 2)}\n`);
+    if (turkishChromeId) {
+      const settings = join(out, "settings.js");
+      const source = await readFile(settings, "utf8");
+      await writeFile(settings, source.replace(/const SHISUKO_TURKISH_CHROME_ID = "[a-p]{32}";/,
+        `const SHISUKO_TURKISH_CHROME_ID = "${turkishChromeId}";`));
+    }
+  }
   const files = {};
   for (const [name, path] of await filesUnder(out)) files[name.replaceAll("\\", "/")] = new Uint8Array(await readFile(path));
   const zip = zipStore(files);

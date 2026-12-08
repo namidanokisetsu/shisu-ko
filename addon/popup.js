@@ -720,7 +720,8 @@ function renderStatus() {
     cls = "badge bad";
     if (startFlow.state === "failed") evidence = startFlow.detail;
     else if (updateFlow.state === "lost") evidence = updateFlow.detail;
-    else evidence = OFFLINE_HINT;
+    else evidence = globalThis.navigator?.platform?.startsWith("Mac") && TURKISH_CHROME_INSTALL
+      ? "Start the Turkish Shisu-ko server" : OFFLINE_HINT;
   }
   setText(badge, word);
   if (badge.className !== cls) badge.className = cls;

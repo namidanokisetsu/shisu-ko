@@ -20,12 +20,15 @@ npm ci
 npm run build:chrome
 ```
 
-Choose a multilingual Whisper model during setup. In Chrome, open `chrome://extensions`, enable Developer mode, and use **Load unpacked** for both `dist/chrome` and `local/Chrome subtitle controls`. Disable any duplicate Shisu-ko extension. Copy the ID shown specifically for **Shisu-ko subtitle controls**.
+Choose a multilingual Whisper model during setup. In Chrome, open `chrome://extensions`, enable Developer mode, and use **Load unpacked** for both `dist/chrome` and `local/Chrome subtitle controls`. Disable any duplicate Shisu-ko extension. Copy the IDs for **Shisu-ko** and **Shisu-ko subtitle controls**.
 
-Stop any running Shisu-ko server. From the shisu-ko folder run the command below, replacing the ID and using the model downloaded during setup. Apple Silicon typically uses `large-v3-turbo`. For CPU, choose `small`.
+From the Shisu-ko folder, use those IDs to enable the Mac launcher. Apple Silicon typically uses `large-v3-turbo`. For CPU, pass `--model small` to the registration command.
 
 ```bash
-bash local/start-mac.sh YOUR_COMPANION_ID --model large-v3-turbo
+SHISUKO_TURKISH_CHROME_ID=YOUR_SHISUKO_ID npm run build:chrome
+~/.shisu-ko/venv/bin/python local/turkish-native-host.py --register-mac YOUR_SHISUKO_ID YOUR_COMPANION_ID
 ```
 
-Keep Terminal open, reload the YouTube tab and hover over a Turkish subtitle word to check lookup. Use this launcher each session. The popup's Start server button launches the stock server on macOS.
+Reload **Shisu-ko** on `chrome://extensions`. When the server is offline, click **Start server** in its popup and grant Chrome's launcher permission when prompted. The same setup provides `~/.shisu-ko/Start Shisu-ko Turkish.command` for starting from Finder.
+
+Reload YouTube and hover over a Turkish subtitle word to check lookup.
