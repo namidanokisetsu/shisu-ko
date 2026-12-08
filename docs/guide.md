@@ -326,6 +326,7 @@ line at the bottom of the *Anki, clips and server* drawer shows the server's dai
 |---|---|
 | Pause video while hovering a line | Needed for comfortable Yomitan lookups |
 | Left/Right jump between subtitles | Arrow keys move between cues instead of seeking five seconds |
+| Between phrases | Play normally, play gaps of at least 2 seconds at up to 2×, or skip gaps of at least 4 seconds. Both gap modes keep 0.6 seconds on each side of a phrase and use only processed audio on recorded videos. |
 | Transcript panel | List of all cues so far, with jump and mine buttons |
 | Auto-attach to new Yomitan cards | Watches AnkiConnect and fills the new card by itself; off means Alt+Shift+M or the pickaxe |
 | Colour words by their Anki card | Colours each word of a line by the state of its card in the deck below: green learned, yellow learning, orange suspended, red new; green for your known words and, as the three switches under More word colour options say, green for particles and katakana words and blue for names and Latin text; other words keep the text colour. Needs Anki with AnkiConnect, which the server reads, see [Word colours](#word-colours) |

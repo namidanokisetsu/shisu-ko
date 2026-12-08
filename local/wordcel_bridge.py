@@ -14,6 +14,7 @@ from threading import Lock, Thread
 
 PATH = "/wordcel"
 ORIGIN = "chrome-extension://kjdgcecmoeakmeclhpeahjempipflaoo"
+PICTURE_WAIT = 1.0
 log = logging.getLogger(__name__)
 
 
@@ -92,7 +93,36 @@ def subtitle_context(server, app, request):
         return session, cue, cues[max(0, index - 1):index + 2]
 
 
-def prepare_media(server, app, session, cue, neighbors, directory):
+def mining_picture(miner, session, cue, settings, picture_slot):
+    # The prefetch may already have the exact frame. Keep a slow YouTube request off the save path.
+    ready = miner.premine.take(session, cue, settings, wait=0)
+    if ready["picture"]:
+        return ready["picture"]
+    if not picture_slot.acquire(blocking=False):
+        return None
+
+    result = queue.Queue(maxsize=1)
+
+    def fetch():
+        try:
+            result.put(miner.picture(session, cue))
+        finally:
+            picture_slot.release()
+
+    try:
+        Thread(target=fetch, daemon=True, name="wordcel-picture").start()
+    except RuntimeError:
+        picture_slot.release()
+        log.exception("Could not start Wordcel picture capture")
+        return None
+    try:
+        return result.get(timeout=PICTURE_WAIT)
+    except queue.Empty:
+        log.info("Wordcel picture took too long; adding the card without it")
+        return None
+
+
+def prepare_media(server, app, session, cue, neighbors, directory, picture_slot):
     if app.miner is None:
         return {}
     with session.lock:
@@ -112,7 +142,7 @@ def prepare_media(server, app, session, cue, neighbors, directory):
     except (server.ClipNotReady, ValueError, OSError) as error:
         log.info("Wordcel sentence audio unavailable: %s", error)
     if app.miner.frames is not None:
-        picture = app.miner.picture(session, cue)
+        picture = mining_picture(app.miner, session, cue, settings, picture_slot)
         if picture:
             path = Path(directory) / "picture.jpg"
             path.write_bytes(picture)
@@ -122,6 +152,7 @@ def prepare_media(server, app, session, cue, neighbors, directory):
 
 def install(server, wordcel_python, extension_origin=ORIGIN):
     worker = Worker(wordcel_python)
+    picture_slot = Lock()
     try:
         worker.start()
     except OSError as error:
@@ -176,7 +207,7 @@ def install(server, wordcel_python, extension_origin=ORIGIN):
                     raise ValueError("The subtitle changed. Hover over the word again.")
                 sentence = " ".join(context.split())
                 with tempfile.TemporaryDirectory(prefix="shisuko-wordcel-") as directory:
-                    media = prepare_media(server, self.app, session, cue, neighbors, directory)
+                    media = prepare_media(server, self.app, session, cue, neighbors, directory, picture_slot)
                     result = worker.request(dict(payload, context=sentence, media=media, term=term,
                                                  reading=reading, selection=selection))
                 if result.get("ok") and self.app.miner is not None:

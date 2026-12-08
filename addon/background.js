@@ -31,7 +31,8 @@ const REQUEST_TIMEOUT_MS = 10000;
 // its time on a cold disk, would leave the popup on "Starting…" for good. 15 s is well past a
 // Python start-up and well short of the popup's own 90 s patience.
 const NATIVE_TIMEOUT_MS = 15000;
-const NATIVE_HOST = "shisuko";
+const TURKISH_CHROME_INSTALL = browser.runtime.id === SHISUKO_TURKISH_CHROME_ID;
+const NATIVE_HOST = TURKISH_CHROME_INSTALL ? "shisuko_turkish" : "shisuko";
 // A launch is remembered for as long as the popup waits for the server. The popup document dies
 // with every click outside it, and a reopened one must not offer a second start while the first
 // is still starting, which is the whole time /health stays silent (server.py binds the port after
@@ -345,7 +346,7 @@ async function requestStart() {
   // The viewer's Start server options (start-options.js), refused here in the popup's words when
   // one is not on the list; the host checks them again. None sends the bare request every
   // launcher understands, the ones from before the options included.
-  const parsed = parseStartOptions((await getSettings()).startOptions);
+  const parsed = parseStartOptions(TURKISH_CHROME_INSTALL ? "" : (await getSettings()).startOptions);
   if (!parsed.ok) return { ok: false, error: `Start server options: ${parsed.error}`, hint: START_OPTIONS_HINT };
   const message = parsed.options.length ? { cmd: "start", options: parsed.options } : { cmd: "start" };
   const { answer, failed } = await askLauncher(message);

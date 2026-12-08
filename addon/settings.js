@@ -1,5 +1,8 @@
 "use strict";
 
+// The local Windows installation of this Turkish fork has its own registered launcher.
+const SHISUKO_TURKISH_CHROME_ID = "oappcmeiifkhijgpibhhfalohdhnibln";
+
 /*
  * Shared settings schema for Shisu-ko. This file is loaded before background.js, content.js and
  * popup.js (see manifest.json and popup.html), so all three see the same defaults.
@@ -21,6 +24,7 @@ const SHISUKO_DEFAULT_SETTINGS = Object.freeze({
   statusBadge: true,
   // Left/Right jump to the previous/next subtitle instead of YouTube's 5 s seek.
   arrowKeysJumpCues: true,
+  gapPlayback: "normal", // "normal" | "fast-forward" | "skip"
   // subtitle style and position. The defaults reproduce the look before these settings existed.
   // Where the subtitle sits, chosen by dragging its grip or in the popup: "video-bottom" |
   // "video-top" | "window-bottom" | "video-left" | "video-right" (the sides in vertical text).

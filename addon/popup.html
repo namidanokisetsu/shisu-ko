@@ -58,6 +58,15 @@
         <input type="checkbox" id="arrowKeysJumpCues">
         <span>Left/Right jump between subtitles</span>
       </label>
+      <label class="row field">
+        <span class="lead">Between phrases</span>
+        <select id="gapPlayback" aria-describedby="gap-playback-hint">
+          <option value="normal">Normal playback</option>
+          <option value="fast-forward">Fast-forward longer gaps</option>
+          <option value="skip">Skip long gaps</option>
+        </select>
+      </label>
+      <p class="hint" id="gap-playback-hint">Leaves a short pause around each phrase. Uses audio Shisu-ko has already checked.</p>
       <label class="row check">
         <input type="checkbox" id="showTranscript">
         <span>Transcript panel</span>

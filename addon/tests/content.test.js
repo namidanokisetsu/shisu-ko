@@ -21,6 +21,63 @@ const plain = (value) => JSON.parse(JSON.stringify(value));
 
 const NOW = 1_000_000;
 
+test("gap playback protects both speech and subtitle cues within processed audio", () => {
+  const { api } = loadContent();
+  const cues = [{ start: 1, end: 2 }, { start: 16, end: 20 }, { start: 150, end: 151 }];
+  const speech = [[0.5, 3], [6, 7], [19, 21]];
+  assert.deepEqual(plain(api.playbackGaps(cues, speech, [[0, 200]], 10)), [[3, 6], [7, 16]]);
+  assert.deepEqual(plain(api.playbackGaps(cues, speech, [[0, 4], [5, 22]], 10)), [[7, 16]]);
+  assert.deepEqual(plain(api.playbackGaps(cues, undefined, [[0, 200]], 10)), []);
+});
+
+test("fast-forward leaves padding on both sides and restores the viewer's speed", () => {
+  const { api } = loadContent();
+  const { state, updateGapPlayback } = api;
+  const video = { currentTime: 2.5, playbackRate: 1.25 };
+  Object.assign(state, { video, videoId: "test123", serverStatus: "ready", playbackGaps: [[2, 7]] });
+  state.settings = { ...state.settings, gapPlayback: "fast-forward" };
+  updateGapPlayback();
+  assert.equal(video.playbackRate, 1.25);
+  video.currentTime = 2.7;
+  updateGapPlayback();
+  assert.equal(video.playbackRate, 2);
+  video.currentTime = 6.4;
+  updateGapPlayback();
+  assert.equal(video.playbackRate, 1.25);
+  video.currentTime = 4;
+  updateGapPlayback();
+  video.playbackRate = 1.5;
+  updateGapPlayback();
+  updateGapPlayback();
+  assert.equal(video.playbackRate, 1.5);
+});
+
+test("skip leaves short pauses, protected phrase edges and a manually entered gap alone", () => {
+  const { api } = loadContent();
+  const { state, updateGapPlayback } = api;
+  const video = { currentTime: 3, playbackRate: 1 };
+  Object.assign(state, { video, videoId: "test123", serverStatus: "ready", playbackGaps: [[2, 5], [7, 13]] });
+  state.settings = { ...state.settings, gapPlayback: "skip" };
+  updateGapPlayback();
+  assert.equal(video.currentTime, 3);
+  video.currentTime = 7.5;
+  updateGapPlayback();
+  assert.equal(video.currentTime, 7.5);
+  video.currentTime = 8;
+  state.gapBypassAt = 8;
+  updateGapPlayback();
+  assert.equal(video.currentTime, 8);
+  state.gapBypassAt = null;
+  state.serverLive = true;
+  updateGapPlayback();
+  assert.equal(video.currentTime, 8);
+  state.serverLive = false;
+  updateGapPlayback();
+  assert.equal(video.currentTime, 12.4);
+  updateGapPlayback();
+  assert.equal(video.currentTime, 12.4);
+});
+
 // A paused viewer on a video the server has fully transcribed around the playhead.
 function idle(patch) {
   return Object.assign(

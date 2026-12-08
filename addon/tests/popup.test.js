@@ -321,6 +321,22 @@ test("on an unpacked Chrome build the button stays hidden while the server is of
   }
 });
 
+test("the registered Turkish Chrome build starts with its fixed launcher settings", async () => {
+  const sent = [];
+  const popup = loadPopup((msg) => {
+    sent.push(msg.type);
+    if (msg.type === "startServerStatus") return { starting: false };
+    if (msg.type === "startServer") return { ok: true, started: true, deadline: Date.now() + 90000 };
+    return offline;
+  }, "chrome-extension://oappcmeiifkhijgpibhhfalohdhnibln/");
+  await popup.checkServer(true);
+  assert.equal(popup.el("start-server").hidden, false);
+  popup.el("startOptions").value = "unsupported options from a previous installation";
+  await popup.startServerFromPopup();
+  assert.ok(sent.includes("startServer"));
+  assert.equal(popup.startFlow.state, "waiting");
+});
+
 test("the Chrome Web Store install offers the button, and the click asks for nativeMessaging first", async () => {
   const sent = [];
   const popup = loadPopup((msg) => {
@@ -1316,6 +1332,16 @@ test("the dock select shows the stored dock, saves a new one alone, and follows 
   elsewhere({ subDock: "video-right" });
   assert.equal(dock.value, "video-right");
   assert.equal(saves().length, 1, "an echo is not saved again");
+});
+
+test("the between-phrases setting starts at normal playback and saves the selected mode", async () => {
+  const { popup, saves } = await openForm({ health: offline, settings: {} });
+  const mode = popup.el("gapPlayback");
+  assert.equal(mode.value, "normal");
+  mode.value = "fast-forward";
+  mode.dispatch("change");
+  await wait(200);
+  assert.deepEqual(saves(), [{ gapPlayback: "fast-forward" }]);
 });
 
 // popup.html is the options page too, alive in a tab for as long as the tab is: the poll is for

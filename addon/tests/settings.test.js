@@ -28,6 +28,7 @@ test("the schema is frozen and has the expected core keys", () => {
   // are a separate, narrower switch.
   assert.equal(schema.statusBadge, true);
   assert.equal(schema.showStatus, true);
+  assert.equal(schema.gapPlayback, "normal");
 });
 
 // The word colours need Anki and a deck, so both start off; of the switches that refine them,

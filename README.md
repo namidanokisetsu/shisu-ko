@@ -1,5 +1,8 @@
 # Shisu-ko
 
+**Turkish Shisu-ko + Wordcel mod** ? [Set up the combo on macOS](local/MAC-SETUP.md)
+
+
 [![Tests](https://github.com/Multysquid/shisu-ko/actions/workflows/tests.yml/badge.svg)](https://github.com/Multysquid/shisu-ko/actions/workflows/tests.yml)
 
 Live Japanese subtitles for YouTube in Firefox and Chrome: transcribed locally,

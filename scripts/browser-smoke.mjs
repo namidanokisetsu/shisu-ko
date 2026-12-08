@@ -16,6 +16,7 @@ const extension = resolve(process.env.SHISUKO_CHROME_DIST || join(root, "dist", 
 const videoId = "smoke123";
 const secondVideoId = "smoke456";
 const regressionVideoId = "smoke789";
+const gapVideoId = "smokegap";
 
 function json(res, body, status = 200) {
   res.writeHead(status, { "content-type": "application/json", "access-control-allow-origin": "*" });
@@ -115,6 +116,10 @@ const api = await listen(async (req, res) => {
     const head = { session: "smoke-session", status: "ready", duration: 3600, covered: [[0, 3600]], next: 1, ...minedLog,
       ...(deckReply ? { deck: deckReply } : {}) };
     if (languagePaused) return json(res, { ...head, cues: [], language_paused: true, heard: "en" });
+    if (id === gapVideoId) {
+      const cues = [{ id: 1, start: 0, end: 1.5, text: "First line" }, { id: 2, start: 12, end: 14, text: "Second line" }];
+      return json(res, { ...head, covered: [[0, 20]], speech: [[7, 8]], cues: cues.slice(body.since), next: cues.length });
+    }
     // Cues come with the first request only, the way the real server answers a `since` cursor. A
     // tab returning from standby with a reset cursor would therefore go blank instead of keeping
     // the cue it already had, which is what the standby round trip must not do.
@@ -457,6 +462,34 @@ try {
   assert.equal(selected.anki.pad_ms, 0);
   await poll(() => regression.locator(".shisuko-toast").textContent(), (value) => value.includes("Added Picture + SentenceAudio"), 10000);
   await regression.close();
+
+  const gapMode = regressionPopup.locator("#gapPlayback");
+  const storedMode = () => worker.evaluate(async () => (await chrome.storage.local.get("settings")).settings.gapPlayback);
+  await gapMode.selectOption("fast-forward");
+  await poll(storedMode, (mode) => mode === "fast-forward");
+  const gapPage = await openWatch(gapVideoId, { media: true });
+  const gapVideo = gapPage.locator("video");
+  await gapVideo.evaluate((video) => {
+    window.gapRateChanges = [];
+    video.addEventListener("ratechange", () => window.gapRateChanges.push([video.currentTime, video.playbackRate]));
+  });
+  const rateChanges = () => gapPage.evaluate(() => window.gapRateChanges);
+  const changes = await poll(rateChanges, (entries) => entries.some(([, rate]) => rate === 1), 10000);
+  assert.ok(changes[0][0] >= 2.1 && changes[0][1] === 2, `fast-forward started too close to the first phrase: ${changes}`);
+  assert.ok(changes[1][0] >= 6.4 && changes[1][0] < 7, `speed did not reset before uncued speech: ${changes}`);
+  await gapVideo.evaluate((video) => {
+    video.pause();
+    video.currentTime = 0;
+    window.gapSeeks = [];
+    video.addEventListener("seeking", () => window.gapSeeks.push(video.currentTime));
+  });
+  await gapMode.selectOption("skip");
+  await poll(storedMode, (mode) => mode === "skip");
+  await gapPage.bringToFront();
+  await gapVideo.evaluate((video) => video.play());
+  const seeks = await poll(() => gapPage.evaluate(() => window.gapSeeks), (entries) => entries.some((time) => time > 1));
+  assert.ok(seeks.some((time) => Math.abs(time - 6.4) < 0.01), `skip did not leave the lead-in to uncued speech: ${seeks}`);
+  await gapPage.close();
   await regressionPopup.close();
 
   // The update notification, fed from the server's check: an old server its launcher started,

@@ -60,6 +60,12 @@
   // A blank shorter than this reads as a flicker rather than a pause, so the text is held instead.
   const MIN_BLANK_S = 0.3;
   const CUE_LEAD_IN_S = 0.15;
+  const GAP_PADDING_S = 0.6;
+  const GAP_MIN_S = { "fast-forward": 2, skip: 4 };
+  const GAP_FAST_RATE = 2;
+  // /sync returns speech only within these distances of the requested playhead.
+  const SPEECH_SYNC_BACK_S = 30;
+  const SPEECH_SYNC_AHEAD_S = 120;
   // A playhead less than this far past a covered end is the server catching up, not a seek into
   // an untranscribed stretch: the server's own --window, the 40 s of speech it takes at a time. A
   // live stream's covered end trails the edge by the LIVE_MIN_WINDOW it waits for there, the tail
@@ -148,6 +154,10 @@
     cueGeneration: 0,
     since: 0,
     covered: [],
+    playbackGaps: [],
+    gapBaseRate: null,
+    gapFrame: null,
+    gapBypassAt: null,
     duration: 0,
     serverStatus: "idle",
     serverError: null,
@@ -556,6 +566,7 @@
       }
     }
     if (!s.enabled) setSubtitle(null);
+    updateGapPlayback();
     placeSubtitle();
     updateStatus();
   }
@@ -1043,13 +1054,21 @@
       updateFontSize();
     }
     if (video) {
-      const onTime = () => render();
+      const onTime = () => {
+        render();
+        updateGapPlayback();
+      };
       const onSeek = () => {
+        stopGapFastForward();
         const now = Date.now();
         if (now - state.lastSeekSync > 250) {
           state.lastSeekSync = now;
           sync();
         }
+      };
+      const onSeeked = () => {
+        // Let the viewer inspect a gap they explicitly scrubbed to.
+        state.gapBypassAt = playhead();
       };
       const onPlay = () => {
         state.hoverPaused = false;
@@ -1059,16 +1078,23 @@
       };
       video.addEventListener("timeupdate", onTime);
       video.addEventListener("seeking", onSeek);
+      video.addEventListener("seeked", onSeeked);
+      video.addEventListener("pause", stopGapFastForward);
+      video.addEventListener("emptied", stopGapFastForward);
       video.addEventListener("play", onPlay);
-      state.videoListeners = { onTime, onSeek, onPlay };
+      state.videoListeners = { onTime, onSeek, onSeeked, onPlay };
     }
   }
 
   function detach() {
+    stopGapFastForward();
     if (state.video && state.videoListeners) {
-      const { onTime, onSeek, onPlay } = state.videoListeners;
+      const { onTime, onSeek, onSeeked, onPlay } = state.videoListeners;
       state.video.removeEventListener("timeupdate", onTime);
       state.video.removeEventListener("seeking", onSeek);
+      state.video.removeEventListener("seeked", onSeeked);
+      state.video.removeEventListener("pause", stopGapFastForward);
+      state.video.removeEventListener("emptied", stopGapFastForward);
       state.video.removeEventListener("play", onPlay);
     }
     state.videoListeners = null;
@@ -1087,11 +1113,14 @@
   // fresh session (another video, a server restart, a model switch), so a stale entry in cueById
   // would make mergeCues() drop the new cue with the same id and cueById() answer with old text.
   function dropCues() {
+    stopGapFastForward();
     state.cues = [];
     state.cueById.clear();
     state.cueGeneration++;
     state.since = 0;
     state.covered = [];
+    state.playbackGaps = [];
+    state.gapBypassAt = null;
     state.transcriptDirty = true;
     state.transcriptRebuild = true;
     state.transcriptAppendFrom = null;
@@ -1129,6 +1158,91 @@
     renderTranscript();
     updateStatus();
     if (id) sync();
+  }
+
+  // ------------------------------------------------------------ subtitle-gap playback
+
+  function playbackGaps(cues, speech, covered, requestedTime) {
+    if (!Array.isArray(speech) || !Array.isArray(covered)) return [];
+    const first = requestedTime - SPEECH_SYNC_BACK_S;
+    const last = requestedTime + SPEECH_SYNC_AHEAD_S;
+    const phrases = speech.filter((range) => Array.isArray(range) &&
+      Number.isFinite(range[0]) && Number.isFinite(range[1]) &&
+      range[0] < range[1] && range[1] >= first && range[0] <= last);
+    for (const cue of cues) {
+      if (cue.start > last) break;
+      if (cue.end >= first) phrases.push([cue.start, cue.end]);
+    }
+    phrases.sort((a, b) => a[0] - b[0]);
+
+    const gaps = [];
+    let end = -Infinity;
+    for (const [start, nextEnd] of phrases) {
+      // Both phrases and all the time between them must come from the same checked stretch.
+      if (start - end >= GAP_MIN_S["fast-forward"] && end >= first && start <= last &&
+          covered.some((range) => Array.isArray(range) && range[0] <= end && start <= range[1])) {
+        gaps.push([end, start]);
+      }
+      end = Math.max(end, nextEnd);
+    }
+    return gaps;
+  }
+
+  function stopGapFastForward() {
+    const video = state.video;
+    if (state.gapFrame !== null) video?.cancelVideoFrameCallback?.(state.gapFrame);
+    state.gapFrame = null;
+    if (state.gapBaseRate === null) return;
+    const base = state.gapBaseRate;
+    state.gapBaseRate = null;
+    if (video?.playbackRate === GAP_FAST_RATE) video.playbackRate = base;
+  }
+
+  function updateGapPlayback() {
+    const video = state.video;
+    const mode = state.settings.gapPlayback;
+    if (!state.settings.enabled || (mode !== "fast-forward" && mode !== "skip") ||
+        !video || !state.videoId || video.paused || video.seeking || video.ended ||
+        state.hoverPaused || state.live || state.serverLive || state.serverStatus !== "ready" ||
+        state.languagePaused || state.standby || isAdPlaying() ||
+        (state.lastHref && location.href !== state.lastHref)) {
+      stopGapFastForward();
+      return;
+    }
+
+    const t = playhead();
+    // If YouTube or the viewer changed speeds during a gap, release control immediately.
+    if (state.gapBaseRate !== null && video.playbackRate !== GAP_FAST_RATE) {
+      state.gapBypassAt = t;
+      stopGapFastForward();
+    }
+
+    const gap = state.playbackGaps.find(([start, end]) =>
+      end - start >= GAP_MIN_S[mode] && start + GAP_PADDING_S <= t && t < end - GAP_PADDING_S);
+    if (!gap || (state.gapBypassAt !== null && gap[0] <= state.gapBypassAt && state.gapBypassAt < gap[1])) {
+      stopGapFastForward();
+      return;
+    }
+
+    const target = gap[1] - GAP_PADDING_S;
+    if (mode === "skip") {
+      stopGapFastForward();
+      if (target - t < 0.75) return;
+      state.gapBypassAt = t; // A seek that lands short must not keep retrying the same gap.
+      seekPlayhead(target);
+    } else if (state.gapBaseRate !== null || video.playbackRate < GAP_FAST_RATE) {
+      if (state.gapBaseRate === null) {
+        state.gapBaseRate = video.playbackRate;
+        video.playbackRate = GAP_FAST_RATE;
+      }
+      // While accelerated, check every displayed frame so speed drops before the next phrase.
+      if (state.gapFrame === null && video.requestVideoFrameCallback) {
+        state.gapFrame = video.requestVideoFrameCallback(() => {
+          state.gapFrame = null;
+          updateGapPlayback();
+        });
+      }
+    }
   }
 
   // ------------------------------------------------------------ server sync
@@ -1204,6 +1318,7 @@
       updateLiveClock();
       state.contentPlayhead = playhead();
     }
+    const requestedTime = state.contentPlayhead;
     const mine = pendingMine();
     const paused = !!state.video.paused;
     state.syncInFlight = true;
@@ -1217,7 +1332,7 @@
         body: {
           video_id: videoId,
           url: location.href,
-          t: state.contentPlayhead,
+          t: requestedTime,
           paused,
           since: state.since,
           model: modelForSync(s),
@@ -1239,10 +1354,14 @@
     // be unable to tell waiting for its turn from a dead server.
     if (result && result.ok && result.data && result.data.status === "standby") {
       state.standby = true;
+      state.playbackGaps = [];
+      stopGapFastForward();
       updateStatus();
       return;
     }
     if (!result || !result.ok) {
+      state.playbackGaps = [];
+      stopGapFastForward();
       // Not standby, so the election let this request through: the background answers standby
       // only with ok: true. A flag left by the last refused tick would rank above the verdict
       // below in statusText().
@@ -1320,6 +1439,10 @@
     if (Array.isArray(data.covered)) state.covered = data.covered;
     if (Array.isArray(data.cues) && data.cues.length) mergeCues(data.cues);
     if (typeof data.next === "number") state.since = data.next;
+    const gapMode = state.settings.gapPlayback;
+    state.playbackGaps = !modelChanged && (gapMode === "fast-forward" || gapMode === "skip")
+      ? playbackGaps(state.cues, data.speech, data.covered, requestedTime) : [];
+    updateGapPlayback();
     updateStatus();
     render();
     if (modelChanged) sync(); // after this answer is applied, so the new request carries the right `since`

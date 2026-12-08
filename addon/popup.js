@@ -54,13 +54,14 @@ const ON_FIREFOX = /^moz-extension:/.test(RUNTIME_URL);
 // The Chrome Web Store install's id (CHROME_EXTENSION_ID in native_host.py, which names it in
 // Chrome's host manifest; server/tests/test_native_host.py keeps the two equal). Chrome lets only
 // the extensions a host manifest names reach the host, by an id that is fixed only for the store
-// install: an unpacked build's comes from its folder's path, and there the button could only ever
-// answer "launcher not registered" with a hint that cannot help. Firefox's id is the manifest's.
+// install. An unpacked build's id comes from its folder's path. The Turkish installation below
+// registers its own id and launcher explicitly. Firefox's id is the manifest's.
 // Chrome also updates a store install by itself, once the store has reviewed the version; an
 // unpacked build (dist/chrome, the release's Chrome zip) is updated by nothing but the viewer.
 const CHROME_STORE_ID = "ecenifonpkaiccmmknpbllbebbfigjnm";
 const CHROME_STORE_INSTALL = RUNTIME_URL === `chrome-extension://${CHROME_STORE_ID}/`;
-const START_AVAILABLE = ON_FIREFOX || CHROME_STORE_INSTALL;
+const TURKISH_CHROME_INSTALL = RUNTIME_URL === `chrome-extension://${SHISUKO_TURKISH_CHROME_ID}/`;
+const START_AVAILABLE = ON_FIREFOX || CHROME_STORE_INSTALL || TURKISH_CHROME_INSTALL;
 
 // The subtitle font, as content.js builds it (FONT_FAMILY_RE, SUB_FONTS, fontStack there): the
 // popup cannot import the content script, so the sample keeps a copy. Keep the two in step.
@@ -829,7 +830,7 @@ function requestNativeMessaging() {
 async function startServerFromPopup() {
   if (START_BUSY.has(startFlow.state) || UPDATE_BUSY.has(updateFlow.state)) return;
   // Options the launcher would refuse are refused here, before the browser asks for anything.
-  const parsed = parseStartOptions(document.getElementById("startOptions").value);
+  const parsed = parseStartOptions(TURKISH_CHROME_INSTALL ? "" : document.getElementById("startOptions").value);
   if (!parsed.ok) {
     failStart(`Start server options: ${parsed.error}. ${START_OPTIONS_FIX}`);
     return;
@@ -1144,7 +1145,7 @@ async function init() {
   document.getElementById("model").addEventListener("input", renderModelHint);
   // So does the Start server options' hint. The section is there only where the button is.
   document.getElementById("startOptions").addEventListener("input", renderStartOptionsHint);
-  document.getElementById("start-options-section").classList.toggle("hidden", !START_AVAILABLE);
+  document.getElementById("start-options-section").classList.toggle("hidden", !START_AVAILABLE || TURKISH_CHROME_INSTALL);
   renderStartOptionsList();
   showStartOptionsList(false);
   document.getElementById("start-options-help").addEventListener("click", toggleStartOptionsList);

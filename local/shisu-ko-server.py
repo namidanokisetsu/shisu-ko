@@ -100,9 +100,10 @@ def install_frames(server, library):
 
 def main():
     home = Path(os.environ.get("SHISUKO_HOME") or Path.home() / ".shisu-ko")
-    sys.path.insert(0, str(home / "app" / "server"))
+    server_dir = Path(__file__).resolve().parents[1] / "server" if sys.platform == "darwin" else home / "app" / "server"
+    sys.path.insert(0, str(server_dir))
     import server
-    from wordcel_bridge import install
+    from wordcel_bridge import ORIGIN, install
 
     if server.VERSION == "0.30.0":
         install_miner(server)
@@ -115,7 +116,8 @@ def main():
     if "--check" not in sys.argv:
         wordcel_python = os.environ.get("SHISUKO_WORDCEL_PYTHON")
         install(server, Path(wordcel_python) if wordcel_python else
-                Path.home() / "Projects" / "wordcel" / ".venv-desktop" / "Scripts" / "python.exe")
+                Path.home() / "Projects" / "wordcel" / ".venv-desktop" / "Scripts" / "python.exe",
+                extension_origin=os.environ.get("SHISUKO_WORDCEL_ORIGIN", ORIGIN))
     server.entry_point()
 
 
