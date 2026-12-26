@@ -229,3 +229,38 @@
 .shisuko-wordcel:not([data-pinned]) [data-preview-meaning]:nth-child(n + 4) {
   display: none;
 }
+
+.shisuko-wordcel-audio-host:focus {
+  outline: none;
+}
+
+.shisuko-wordcel [data-speak]:focus-visible {
+  outline: 1px solid var(--headword);
+  outline-offset: 2px;
+}
+
+.shisuko-wordcel .shisuko-wordcel-read-menu:not([hidden]) {
+  position: fixed;
+  z-index: 1;
+  background: var(--wc-bg);
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  padding: 3px;
+  box-shadow: 0 4px 12px #0006;
+}
+
+.shisuko-wordcel .shisuko-wordcel-read-menu button {
+  display: block;
+  inline-size: 100%;
+  block-size: auto;
+  padding: .25em .6em;
+  text-align: start;
+}
+
+.shisuko-wordcel .shisuko-wordcel-read-menu [hidden] {
+  display: none;
+}
+
+::highlight(spoken-text) {
+  background: #92dfe84d;
+}

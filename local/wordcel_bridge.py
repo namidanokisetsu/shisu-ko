@@ -10,6 +10,7 @@ import queue
 import subprocess
 import tempfile
 from threading import Lock, Thread
+from anki_export import Exporter, configuration
 from rust_lookup import lookup
 
 
@@ -141,7 +142,7 @@ def prepare_media(server, app, session, cue, neighbors, directory, picture_slot)
         data, _, extension = app.clip(session.video_id, start, end, settings["format"])
         path = Path(directory) / f"sentence.{extension}"
         path.write_bytes(data)
-        media["sentence_audio"] = {"path": str(path), "field": settings["audio"]}
+        media["sentence_audio"] = {"path": str(path)}
     except (server.ClipNotReady, ValueError, OSError) as error:
         log.info("Wordcel sentence audio unavailable: %s", error)
     if app.miner.frames is not None:
@@ -149,13 +150,14 @@ def prepare_media(server, app, session, cue, neighbors, directory, picture_slot)
         if picture:
             path = Path(directory) / "picture.jpg"
             path.write_bytes(picture)
-            media["picture"] = {"path": str(path), "field": settings["picture"]}
+            media["picture"] = {"path": str(path)}
     return media
 
 
-def install(server, executable, dictionaries, extension_origin=ORIGIN, legacy_python=None):
+def install(server, executable, dictionaries, resources, profile, anki_path, extension_origin=ORIGIN):
     worker = Worker([str(executable), "--library", str(dictionaries)])
-    legacy = Worker([str(legacy_python), "-X", "utf8", "-m", "wordcel.scripts.browser_lookup"]) if legacy_python else None
+    settings_path = dictionaries.parent / "settings.json"
+    audio = Worker([str(executable), "--popup-audio", str(resources), str(settings_path), profile])
     picture_slot = Lock()
     try:
         worker.start()
@@ -179,28 +181,34 @@ def install(server, executable, dictionaries, extension_origin=ORIGIN, legacy_py
                 if not isinstance(request, dict):
                     raise ValueError("Invalid lookup request.")
                 action = request.get("action")
-                if action in ("browse", "audio", "mine") and legacy is None:
-                    return self._json(400, {"ok": False, "error": "Set up Wordcel pronunciation and Anki integration first."})
+                if action == "audio_settings":
+                    return self._json(200, audio.request({"action": "settings"}))
+                if action == "audio":
+                    return self._json(200, play_audio(audio, request.get("audio")))
+                try:
+                    anki = configuration(anki_path)
+                except (ValueError, OSError):
+                    if action != "lookup":
+                        raise
+                    anki = None
                 if action == "browse":
-                    return self._json(200, legacy.request({"action": "browse", "note": request.get("note")}))
-                if action not in ("lookup", "mine", "audio"):
+                    note = request.get("note")
+                    if not anki or type(note) is not int or note <= 0:
+                        raise ValueError("No Anki note to open.")
+                    Exporter(server, anki).call("guiBrowse", query=f"nid:{note}")
+                    return self._json(200, {"ok": True})
+                if action not in ("lookup", "mine"):
                     raise ValueError("Unknown lookup action.")
                 line, start, end = request.get("line"), request.get("start"), request.get("end")
                 if (not isinstance(line, str) or len(line) > 2000 or type(start) is not int
                         or type(end) is not int or not 0 <= start < end <= len(line) or end - start > 64):
                     raise ValueError("Invalid subtitle word.")
-                payload = dict(action=action, line=line, start=start, end=end)
-                if action == "audio":
-                    term, reading = request.get("term"), request.get("reading", "")
-                    if not all(isinstance(value, str) and len(value) <= 128 for value in (term, reading)):
-                        raise ValueError("Invalid pronunciation entry.")
-                    return self._json(200, legacy.request(dict(payload, term=term, reading=reading)))
                 session, cue, neighbors = subtitle_context(server, self.app, request)
                 context = "\n".join(c["text"].strip() for c in neighbors) if cue else line
                 if action == "lookup":
                     result = lookup(worker, line, start, end)
                     middle = neighbors.index(cue) if cue else 0
-                    return self._json(200, dict(result, anki=legacy is not None, audio=legacy is not None,
+                    return self._json(200, dict(result, anki=anki is not None,
                                                 context=context, cue=cue["id"] if cue else None,
                                                 session=session.token if session else None,
                                                 before=neighbors[middle - 1]["text"] if middle else "",
@@ -210,18 +218,45 @@ def install(server, executable, dictionaries, extension_origin=ORIGIN, legacy_py
                     raise ValueError("Invalid Anki selection.")
                 if not cue:
                     raise ValueError("The subtitle changed. Hover over the word again.")
+                if not anki:
+                    raise ValueError("Set up the Anki export in wordcel-anki.json first.")
+                exporter = Exporter(server, anki)
                 sentence = " ".join(context.split())
+                note = exporter.note(lookup(worker, line, start, end), term, reading, sentence, selection)
                 with tempfile.TemporaryDirectory(prefix="shisuko-wordcel-") as directory:
                     media = prepare_media(server, self.app, session, cue, neighbors, directory, picture_slot)
-                    result = legacy.request(dict(payload, context=sentence, media=media, term=term,
-                                                 reading=reading, selection=selection))
+                    result = exporter.add(note, media)
                 if result.get("ok") and self.app.miner is not None:
                     log.info("Wordcel saved note %s from %s at %.2f", result["note"], session.video_id, cue["start"])
                 self._json(200, result)
-            except (ValueError, UnicodeError) as error:
+            except (ValueError, RuntimeError) as error:
                 self._json(400, {"ok": False, "error": str(error)})
+            except server.AnkiUnreachable:
+                self._json(503, {"ok": False, "error": "AnkiConnect is unavailable. Open Anki and try again."})
             except (OSError, queue.Empty) as error:
                 log.warning("Wordcel request failed: %s", error)
                 self._json(503, {"ok": False, "error": "Wordcel lookup is temporarily unavailable."})
 
     server.Handler = LookupHandler
+
+
+def play_audio(worker, request):
+    if not isinstance(request, dict):
+        raise ValueError("Invalid audio request.")
+    kind = request.get("kind")
+    if kind == "ema":
+        text = request.get("text")
+        if not isinstance(text, str) or not 0 < len(text) <= 2000:
+            raise ValueError("Choose at most 2,000 characters.")
+        payload = {"kind": kind, "text": text}
+    elif kind in ("recording", "sources"):
+        term, reading = request.get("term"), request.get("reading", "")
+        source = request.get("source")
+        if not all(isinstance(value, str) and len(value) <= 256 for value in (term, reading)):
+            raise ValueError("Invalid pronunciation entry.")
+        if source is not None and (not isinstance(source, str) or len(source) > 256):
+            raise ValueError("Invalid recording source.")
+        payload = {"kind": kind, "term": term, "reading": reading, "source": source}
+    else:
+        raise ValueError("Unknown audio request.")
+    return worker.request({"action": "play", "audio": payload})

@@ -6,6 +6,11 @@
 
 .html5-video-player .shisuko-root .shisuko-subwrap:not(.shisuko-dock-top, .shisuko-vertical) {
     bottom: max(var(--shisuko-sub-bottom, 11%), 60px);
-    justify-content: flex-end;
+    justify-content: center;
     transition: none;
+}
+
+.shisuko-subwrap:not(.shisuko-vertical) .shisuko-subtext {
+    direction: ltr;
+    text-align: center;
 }

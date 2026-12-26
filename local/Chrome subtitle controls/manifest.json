@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "Shisu-ko subtitle controls",
-  "version": "1.3.0",
+  "version": "1.4.0",
   "host_permissions": ["http://127.0.0.1:8790/*"],
   "background": { "service_worker": "background.js" },
   "web_accessible_resources": [
@@ -14,7 +14,7 @@
     {
       "matches": ["https://www.youtube.com/*"],
       "css": ["subtitles.css", "lookup.css"],
-      "js": ["lookup.js"],
+      "js": ["wordcel-audio.js", "lookup.js"],
       "run_at": "document_start"
     }
   ]

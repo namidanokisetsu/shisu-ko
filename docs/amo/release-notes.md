@@ -1,5 +1,6 @@
 Not every release reaches this listing; https://github.com/Multysquid/shisu-ko/releases has them all, with full notes. What changed since 0.7.0:
 
+- 0.30.2: Centered Turkish subtitles, Wordcel audio controls, and Turkdict card export.
 - 0.30.1: Turkish subtitle lookup uses Rust Wordcel and Turkdict.
 - 0.30.0: subtitles on YouTube's November players again (yt-dlp 2026.11.23, Python 3.11+). A mined card can take the lines either side, and its picture survives a refused stream; the subtitle can stay put when the controls hide; the grip and mining buttons can be hidden.
 - 0.29.1: later updates keep run.sh executable; the popup says how to update in Docker or Nix.

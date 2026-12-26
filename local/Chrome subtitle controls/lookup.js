@@ -7,13 +7,57 @@
   const documentTags = new Set("b br dd details div dl dt em h2 header hr i li ol p ruby rt s section small span strong sub summary sup table tbody td th thead tr u ul".split(" "));
   const icons = {
     anki: [["circle", { cx: 12, cy: 12, r: 10 }], ["path", { d: "M7 12h10M12 7v10" }]],
-    audio: [["path", { d: "M2 9h4l6-4v14l-6-4H2ZM16 8c3 2 3 6 0 8M19 3c5 4.5 5 13.5 0 18" }]],
     saved: [["circle", { cx: 12, cy: 12, r: 10 }], ["path", { d: "m7 12 3 3 7-7" }]],
     copy: [["rect", { x: 8, y: 8, width: 12, height: 12, rx: 1.5 }], ["path", { d: "M16 8V4H4v12h4" }]],
     pin: [["path", { d: "m8 3 8 0-1 7 3 3v2H6v-2l3-3-1-7ZM12 15v7" }]],
     close: [["path", { d: "m6 6 12 12M18 6 6 18" }]],
   };
   let active, panel, hoverTimer, frame, observer, pointer, buttons = 0;
+  let replayShortcut = "KeyR";
+  const audioHost = element("div", "shisuko-wordcel-audio-host");
+  const readMenu = element("div", "shisuko-wordcel-read-menu");
+  const read = element("button");
+  const readCopy = element("button", "", "Copy");
+  const readLookup = element("button");
+  const choices = element("div");
+  for (const control of [read, readCopy, readLookup]) control.type = "button";
+  readMenu.hidden = true;
+  readMenu.append(read, readLookup, readCopy, choices);
+  readMenu.addEventListener("click", event => {
+    if (!event.isTrusted) event.stopImmediatePropagation();
+  }, true);
+  const audioElements = new Map([
+    ["pages", audioHost], ["read-menu", readMenu], ["read-play", read],
+    ["read-copy", readCopy], ["read-lookup", readLookup], ["read-recordings", choices],
+  ]);
+  const audio = localAudio(id => audioElements.get(id), sendAudio, () => active?.audioPage, {
+    set textContent(value) {
+      if (active?.status) active.status.textContent = value;
+    },
+  }, null, { embedded: true });
+
+  async function sendAudio(action, payload) {
+    if (action === "copy") {
+      await navigator.clipboard.writeText(payload.text);
+      return;
+    }
+    if (action !== "play") return;
+    const target = active;
+    const data = await call({ action: "audio", audio: payload.audio });
+    if (target !== active) return;
+    audio.receive({
+      type: payload.audio.kind === "sources" ? "audioChoices" : "clip",
+      request: payload.request,
+      data: data || { error: "Wordcel audio is unavailable." },
+    });
+  }
+
+  async function configureAudio(target) {
+    const settings = await call({ action: "audio_settings" });
+    if (target !== active || !settings?.audio) return;
+    audio.configure(settings.audio);
+    replayShortcut = settings.replay ?? "KeyR";
+  }
 
   for (const [style, file] of [["normal", "wordcel-noto-sans.woff2"], ["italic", "wordcel-noto-sans-italic.woff2"]]) {
     const resource = chrome.runtime.getURL(file);
@@ -114,6 +158,8 @@
   }
 
   function hide() {
+    audio.stop();
+    audio.closeMenu();
     clearTimeout(hoverTimer);
     observer?.disconnect();
     CSS.highlights?.delete("shisuko-wordcel-word");
@@ -237,6 +283,15 @@
     if (!panel) return;
     if (!pinned && !valid(target)) return hide();
     panel.toggleAttribute("data-pinned", pinned);
+    target.audioPage.preview = !pinned;
+    audio.display();
+    if (pinned) {
+      if (!target.audioConfigured) {
+        target.audioConfigured = true;
+        configureAudio(target);
+      }
+      audioHost.focus({ preventScroll: true });
+    }
     if (!pinned) {
       target.body.scrollTop = 0;
     }
@@ -401,6 +456,7 @@
     if (["rtl", "ltr", "auto"].includes(attrs.dir)) node.dir = attrs.dir;
     if (/^[a-z0-9-]{1,35}$/i.test(attrs.lang || "")) node.lang = attrs.lang;
     if (attrs.title) node.title = attrs.title;
+    if (tag === "section" && Object.hasOwn(attrs, "data-group")) node.dataset.group = "";
     if (tag === "section" && attrs["data-dictionary"]) node.dataset.dictionary = attrs["data-dictionary"];
     if (tag === "details") node.open = Object.hasOwn(attrs, "open");
     if (tag === "ol" && /^-?\d{1,6}$/.test(attrs.start || "")) node.start = Number(attrs.start);
@@ -424,14 +480,6 @@
         if (!answer?.ok) target.status.textContent = answer?.error || "Could not open Anki.";
       });
       controls.append(add);
-    }
-    if (result.audio) {
-      controls.append(button("audio", "Play pronunciation", async control => {
-        control.disabled = true;
-        const answer = await call({ ...target.request, action: "audio", term: entry.term, reading: entry.reading });
-        control.disabled = false;
-        if (!answer?.ok) target.status.textContent = answer?.error || "Could not play the pronunciation.";
-      }));
     }
     return controls;
   }
@@ -466,7 +514,8 @@
     const node = element("section", panelClass);
     node.setAttribute("aria-label", "Wordcel lookup");
     node.toggleAttribute("data-pinned", Boolean(target.pinned));
-    const context = element("div", "shisuko-wordcel-context");
+    const context = element("div", "shisuko-wordcel-context context");
+    context.lang = "tr";
     if (result.before) context.append(document.createTextNode(result.before.trim() + " "));
     context.append(
       document.createTextNode(target.line.slice(0, target.start)),
@@ -485,7 +534,13 @@
     target.pinButton = button("pin", "Pin lookup", () => setPinned(target, !target.pinned));
     target.pinButton.setAttribute("aria-pressed", String(Boolean(target.pinned)));
     actions.append(status, copy, target.pinButton, button("close", "Close lookup", hide));
-    node.append(context, body, actions);
+    audioHost.tabIndex = -1;
+    audioHost.replaceChildren(context, body, readMenu);
+    target.audioPage = {
+      article: audioHost, preview: !target.pinned,
+      data: { source: "tr", target: "en", recordings: (result.entries || []).map(entry => [entry.term, entry.reading]) },
+    };
+    node.append(audioHost, actions);
     for (const event of ["mousedown", "mouseup", "click", "dblclick", "wheel", "keydown"]) {
       node.addEventListener(event, e => e.stopPropagation());
     }
@@ -500,6 +555,7 @@
     observer.observe(target.node, { subtree: true, childList: true, characterData: true });
     observer.observe(target.node.closest(".shisuko-sub"), { attributes: true, attributeFilter: ["class"] });
     panel = node;
+    if (target.pinned) setPinned(target, true);
     position();
     checkCursorExit();
   }
@@ -560,6 +616,15 @@
     if (event.key === "Escape") {
       event.stopPropagation();
       hide();
+    }
+    if (active.pinned && !event.repeat && !event.isComposing && event.code
+        && !event.target.closest?.("input,textarea,select,[contenteditable]")) {
+      const shortcut = [...["Control", "Alt", "Shift", "Meta"].filter(key => event.getModifierState(key)), event.code].join("+");
+      if (shortcut === replayShortcut && audio.replay(active.audioPage)) {
+        event.preventDefault();
+        event.stopImmediatePropagation();
+        return;
+      }
     }
     if (event.code !== "KeyC" || !(event.ctrlKey || event.metaKey) || event.altKey || event.shiftKey
         || !panel || !active.pinned || !active.result.context || !window.getSelection()?.isCollapsed

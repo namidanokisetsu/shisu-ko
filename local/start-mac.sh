@@ -12,8 +12,5 @@ export SHISUKO_WORDCEL_DICTIONARIES="${SHISUKO_WORDCEL_DICTIONARIES:-$HOME/Libra
   echo "Complete the Rust Wordcel setup in local/MAC-SETUP.md first." >&2
   exit 1
 }
-legacy="$PWD/../wordcel/.venv/bin/python"
-if [[ -z ${SHISUKO_WORDCEL_PYTHON:-} && -x "$legacy" ]]; then
-  export SHISUKO_WORDCEL_PYTHON="$legacy"
-fi
+export SHISUKO_WORDCEL_RESOURCES="${SHISUKO_WORDCEL_RESOURCES:-/Applications/Wordcel Rust Dev.app/Contents/Resources}"
 exec "$HOME/.shisu-ko/venv/bin/python" local/shisu-ko-server.py --language tr --anki-sync off --mine auto --mine-picture on --no-update "${@:2}"

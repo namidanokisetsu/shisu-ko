@@ -105,7 +105,7 @@ def main():
     import server
     from wordcel_bridge import ORIGIN, install
 
-    if server.VERSION in ("0.30.0", "0.30.1"):
+    if server.VERSION in ("0.30.0", "0.30.1", "0.30.2"):
         install_miner(server)
         library_file = home / "video-library.txt"
         library = library_file.read_text(encoding="utf-8-sig").strip() if library_file.is_file() else ""
@@ -115,9 +115,10 @@ def main():
               file=sys.stderr)
     if "--check" not in sys.argv:
         install(server, os.environ.get("SHISUKO_WORDCEL_LOOKUP", "wordcel-lookup"),
-                os.environ.get("SHISUKO_WORDCEL_DICTIONARIES", str(home / "dictionaries")),
-                extension_origin=os.environ.get("SHISUKO_WORDCEL_ORIGIN", ORIGIN),
-                legacy_python=os.environ.get("SHISUKO_WORDCEL_PYTHON"))
+                Path(os.environ.get("SHISUKO_WORDCEL_DICTIONARIES", str(home / "dictionaries"))),
+                Path(os.environ.get("SHISUKO_WORDCEL_RESOURCES", str(home / "resources"))),
+                os.environ.get("SHISUKO_WORDCEL_PROFILE", "tr"), home / "wordcel-anki.json",
+                extension_origin=os.environ.get("SHISUKO_WORDCEL_ORIGIN", ORIGIN))
     server.entry_point()
 
 

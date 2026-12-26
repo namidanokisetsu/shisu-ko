@@ -29,4 +29,10 @@ SHISUKO_TURKISH_CHROME_ID=YOUR_SHISUKO_ID npm run build:chrome
 
 Reload **Shisu-ko** in Chrome. Click **Start server** in its popup and grant launcher permission. The same setup provides `~/.shisu-ko/Start Shisu-ko Turkish.command` for starting from Finder. Reload YouTube, then hover over a subtitle word for English glosses and click it to pin the full entry.
 
-Pronunciation and Anki export can use an existing Python Wordcel installation configured for Turkish. Set `SHISUKO_WORDCEL_PYTHON` to its virtual environment's Python in the launcher. An adjacent `wordcel/.venv` is detected automatically.
+In a pinned lookup, use Wordcel's Replay shortcut (default **R**) or right-click text and choose **Read aloud**. The companion reads the Turkish profile's recording database, voice, volume and Replay shortcut. EMA uses the installed Wordcel app's resources. Set `SHISUKO_WORDCEL_RESOURCES` or `SHISUKO_WORDCEL_PROFILE` in the launcher if you installed the app elsewhere or use a custom Turkish profile.
+
+To enable **Add to Anki**, open Anki with AnkiConnect and create `~/.shisu-ko/wordcel-anki.json`. Set `deck` and `model` to existing names in Anki. Map the note type's field names to `word`, `reading`, `sentence`, `glossary`, `english`, `selection`, `source`, `sentence_audio` and `picture` as applicable. The first field of your note type should map to `word` for duplicate detection.
+
+```json
+{"deck":"Turkish","model":"Basic","fields":{"Front":"word","Back":"glossary"}}
+```
