@@ -261,6 +261,6 @@
   display: none;
 }
 
-::highlight(spoken-text) {
-  background: #92dfe84d;
+.shisuko-wordcel .spoken-text {
+  color: var(--headword);
 }
