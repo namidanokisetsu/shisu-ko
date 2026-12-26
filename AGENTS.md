@@ -79,6 +79,9 @@ Full text and reasons: `docs/dev/invariants-and-gotchas.md`.
   client's answer is unchanged. Nor did the word colours: `/sync`'s optional `deck: {name, word,
   pitch, since}` is answered `deck` only when its token moved, and `/health?decks=1` alone adds
   `anki_decks`.
+- The Turkish launcher adds a loopback-only `POST /wordcel` for its registered Chrome companion.
+  Dictionary lookup uses the Rust Wordcel library worker. The companion builds DOM nodes from its
+  rendered results with tag, attribute and style allowlists. See `local/MAC-SETUP.md`.
 - The model is in memory only while something needs it (`--model-idle-minutes`, default 1,
   `model_on_demand()`): `start_app()` builds the server's App without one, and on the transcriber
   thread, the only one that loads, runs or frees a model, `App.tend_model()` loads it when a window

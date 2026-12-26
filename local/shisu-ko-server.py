@@ -105,7 +105,7 @@ def main():
     import server
     from wordcel_bridge import ORIGIN, install
 
-    if server.VERSION == "0.30.0":
+    if server.VERSION in ("0.30.0", "0.30.1"):
         install_miner(server)
         library_file = home / "video-library.txt"
         library = library_file.read_text(encoding="utf-8-sig").strip() if library_file.is_file() else ""
@@ -114,10 +114,10 @@ def main():
         print(f"Shisu-ko {server.VERSION}: using stock mining. Subtitle replacement was tested on 0.30.0.",
               file=sys.stderr)
     if "--check" not in sys.argv:
-        wordcel_python = os.environ.get("SHISUKO_WORDCEL_PYTHON")
-        install(server, Path(wordcel_python) if wordcel_python else
-                Path.home() / "Projects" / "wordcel" / ".venv-desktop" / "Scripts" / "python.exe",
-                extension_origin=os.environ.get("SHISUKO_WORDCEL_ORIGIN", ORIGIN))
+        install(server, os.environ.get("SHISUKO_WORDCEL_LOOKUP", "wordcel-lookup"),
+                os.environ.get("SHISUKO_WORDCEL_DICTIONARIES", str(home / "dictionaries")),
+                extension_origin=os.environ.get("SHISUKO_WORDCEL_ORIGIN", ORIGIN),
+                legacy_python=os.environ.get("SHISUKO_WORDCEL_PYTHON"))
     server.entry_point()
 
 

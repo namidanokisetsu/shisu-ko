@@ -1,5 +1,6 @@
 Not every release reaches this listing; https://github.com/Multysquid/shisu-ko/releases has them all, with full notes. What changed since 0.7.0:
 
+- 0.30.1: Turkish subtitle lookup uses Rust Wordcel and Turkdict.
 - 0.30.0: subtitles on YouTube's November players again (yt-dlp 2026.11.23, Python 3.11+). A mined card can take the lines either side, and its picture survives a refused stream; the subtitle can stay put when the controls hide; the grip and mining buttons can be hidden.
 - 0.29.1: later updates keep run.sh executable; the popup says how to update in Docker or Nix.
 - 0.29.0: Start server options in the popup, listed by a (?); a server that is not yours (an old copy, Docker) shows as "Other server". In Firefox, word colours find a verb fused to the next word (腐った肉).
@@ -22,4 +23,3 @@ Not every release reaches this listing; https://github.com/Multysquid/shisu-ko/r
 - 0.14.5: word colours show only what your Anki deck says; particles, names and Latin text get one only by switches, off by default.
 - 0.14.0: your own known words (Alt+Shift+K); particles, katakana, names and Latin text can be coloured; 0.14.3: Alt+Shift+H hides the status badge; 0.14.4: speech Whisper skipped is filled in.
 - 0.10 to 0.13: word colours by Anki card state and a pitch accent overbar; only the watched tab is transcribed; sung lyrics get subtitles; lines are whole sentences; a mined card gets the line on screen; Left steps back a line.
-- Also: live streams; a master switch (Alt+Shift+S); the model picked in the popup; any installed font for the subtitles; Chrome support.

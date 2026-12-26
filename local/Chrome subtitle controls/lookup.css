@@ -1,4 +1,9 @@
 .shisuko-wordcel {
+  --wc-bg: #111c2e;
+  --wc-text: #eef4ff;
+  --wc-word: #92dfe8;
+  --wc-muted: #b6c7e4;
+  --wc-heading-size: 20px;
   position: fixed;
   z-index: 20;
   box-sizing: border-box;
@@ -44,25 +49,12 @@
   margin: 2px 0;
 }
 
-.shisuko-wordcel-header,
 .shisuko-wordcel-actions {
   display: flex;
   align-items: center;
+  justify-content: flex-end;
   gap: 5px;
-}
-
-.shisuko-wordcel-heading {
-  flex: 1;
-  color: var(--wc-word, #fff);
-  font-size: var(--wc-heading-size, 22px);
-  font-weight: 400;
-  line-height: 1.15;
-  margin: 0;
-}
-
-.shisuko-wordcel :is(.shisuko-wordcel-source, .shisuko-wordcel-part-of-speech, .shisuko-wordcel-metadata) {
-  color: color-mix(in srgb, var(--wc-text, #fff) 70%, var(--wc-bg, #000));
-  margin: 1px 0;
+  padding: 4px 0 0;
 }
 
 .shisuko-wordcel:not([data-pinned]) {
@@ -82,39 +74,6 @@
   border: 0;
 }
 
-.shisuko-wordcel-dictionary {
-  margin: 3px 0;
-}
-
-.shisuko-wordcel-dictionary summary {
-  font-size: .81em;
-  cursor: pointer;
-}
-
-.shisuko-wordcel-body :is(ul, ol) {
-  margin: 2px 0 4px;
-  padding-inline-start: 16px;
-  overflow-wrap: anywhere;
-}
-
-.shisuko-wordcel-body li {
-  margin: 1px 0;
-}
-
-.shisuko-wordcel-body hr {
-  border: 0;
-  height: 1px;
-}
-
-.shisuko-wordcel-headword-separator {
-  margin: 8px 0 6px;
-  background: color-mix(in srgb, var(--wc-bg, #000) 75%, var(--wc-text, #fff));
-}
-
-.shisuko-wordcel-actions {
-  justify-content: flex-end;
-  padding: 4px 0 0;
-}
 
 .shisuko-wordcel button {
   display: grid;
@@ -144,24 +103,6 @@
   cursor: default;
 }
 
-.shisuko-wordcel button.shisuko-wordcel-disclosure {
-  display: inline;
-  inline-size: auto;
-  block-size: auto;
-  padding: 0 2px;
-  color: var(--wc-word, #fff);
-  font: inherit;
-}
-
-.shisuko-wordcel-disclosure::before {
-  content: "▸ ";
-  color: var(--wc-muted, #b8b8b8);
-}
-
-.shisuko-wordcel-disclosure[aria-expanded="true"]::before {
-  content: "▾ ";
-}
-
 .shisuko-wordcel button svg {
   inline-size: 17px;
   block-size: 17px;
@@ -176,4 +117,115 @@
 
 ::highlight(shisuko-wordcel-word) {
   background: #e9bd5069;
+}
+
+/* Wordcel's popup rules scoped to the subtitle lookup. */
+.shisuko-wordcel {
+  --headword: var(--wc-word);
+  --muted: color-mix(in srgb, var(--wc-text) 70%, var(--wc-bg));
+  --border: color-mix(in srgb, var(--wc-text) 25%, var(--wc-bg));
+  --heading-size: var(--wc-heading-size);
+  --part-of-speech: none;
+  color-scheme: dark;
+}
+
+.shisuko-wordcel-entries {
+  overflow-wrap: anywhere;
+  .headword h2 { display: inline }
+  .headword > span.metadata { margin-inline-start: .45em }
+  .headword > .grammar { margin:0 }
+  .related { color:var(--muted) }
+  .related ul { list-style:none }
+  .related ul li::before { content:""; display:inline-block; width:.4em; height:.4em; vertical-align:middle;
+    margin-inline:.075em .275em; background:currentColor; border-radius:50% }
+  .inline-related > .source { margin-inline-end:.25em; font-size:inherit; line-height:inherit }
+  h2 { color: var(--headword, inherit); font-size: var(--heading-size, 20px); font-weight: normal; margin: 0 }
+  p, ol, ul { margin: 2px 0 }
+  ol, ul { padding-inline-start: 0 }
+  .entry-senses + .entry-senses { border-block-start:1px solid var(--border); margin-block-start:2px; padding-block-start:2px }
+  li::marker, summary, .source, .metadata, .part-of-speech { color: var(--muted) }
+  li { margin-block: 1px; list-style-position: inside }
+  li > div:first-child:not(.example,.meaning) { display:inline }
+  .meaning { min-width:0 }
+  /* Keep bilingual explanations and examples flush with the dictionary heading. */
+  .definitions:has(> li > .meaning > .sense > .explanation) {
+    display:block;
+    & > li { display:list-item }
+    & > li::marker { color:var(--muted) }
+    & > li::before { content:none }
+    & > li > .meaning, & > li > .meaning > .sense { display:contents }
+  }
+  .word-group:not([hidden]) ~ .word-group { position:relative; margin-block-start:calc(1em + 1px) }
+  .word-group:not([hidden]) ~ .word-group::before {
+    content:""; position:absolute; inset-inline:0; inset-block-end:100%;
+    margin-block-end:.5em; border-block-start:1px solid var(--border)
+  }
+  & .grammar-label { display:block }
+  :where(& .part-of-speech) { display:var(--part-of-speech,none) }
+  & :is(.part-of-speech, .grammar-label, .grammar, .source) { font-size:.8em; line-height:1.45; color:var(--muted) }
+  .source small { font-size:inherit }
+  .part-of-speech { text-transform:capitalize }
+  .topic-label { text-transform:capitalize }
+  &:lang(tr) details.examples-section[open] > summary { display:none }
+  & .example, rt { color:var(--muted) }
+  &:not(:lang(ja)) :is(.examples-section[open] > div, .entry-senses div.related:not(.related .related, :has(.inline-related))) {
+    border-inline-start:max(2px,.13em) solid color-mix(in srgb,currentColor 46%,transparent);
+    padding-inline-start:.6em; margin-block:.3em
+  }
+  .turkdict-preview-glosses { display:none; margin-block-start:0 }
+  .turkdict-preview-glosses > li:first-child { margin-block-start:0 }
+  .turkdict-preview-glosses .reading-heading { display:inline }
+  /* Map the Enhanced structured-content vocabulary to the active popup palette. */
+  .turkdict .entry-senses + .entry-senses { border:0; margin-block-start:.4em; padding:0 }
+  .turkdict .continued > .reading-heading { display:none }
+  .turkdict .sense-number { display:none }
+  .turkdict.numbered .sense:has(> .sense-number) {
+    display:grid; grid-template-columns:max-content minmax(0,1fr); column-gap:.25em; align-items:baseline
+  }
+  .turkdict.numbered .sense:has(> .sense-number) > :not(.sense-number) { grid-column:2 }
+  .turkdict.numbered .sense:has(> .sense-number) > .entry-senses { margin-block-start:.3em }
+  .turkdict .sense:has(> .sense-number + .reading-heading):has(> .entry-senses) > .explanation,
+  .turkdict .sense:has(> .sense-number) > .entry-senses .continued > .explanation {
+    display:list-item; list-style:disc outside; margin-inline-start:1em
+  }
+  .turkdict.numbered .sense-number {
+    display:block; grid-column:1; color:var(--muted); font-variant-numeric:tabular-nums
+  }
+  & :is(.turkdict,[data-dictionary^="wty-tr-"]) .usage {
+    display:inline-block; padding:.14em .38em; line-height:1.15; border-radius:.25em;
+    background:rgba(104,145,204,.19); font-size:.76em; color:inherit
+  }
+  & .inline-pos { font-size:.86em; font-weight:400; text-transform:none; white-space:nowrap }
+  :is(.turkdict,[data-dictionary^="wty-tr-"]) .example-card {
+    margin-block-start:.3em; padding:.16em .4em; border-inline-start:.175em solid;
+    /* Override the dictionary's inline border color with the active theme. */
+    border-inline-start-color:var(--headword,currentColor) !important;
+    border-radius:.22em; background:color-mix(in srgb,var(--headword,currentColor) 5%,transparent);
+    color:inherit; font-weight:400
+  }
+  :is(.turkdict,[data-dictionary^="wty-tr-"]) .example-keyword { color:var(--headword,inherit); font-weight:600 }
+  :is(.turkdict,[data-dictionary^="wty-tr-"]) .example-translation { font-size:.92em; color:var(--muted) }
+  &:lang(tr) [data-dictionary^="wty-tr-"] .example-credit {
+    margin-block-start:.25em; color:var(--muted); font-size:.8em
+  }
+}
+
+.shisuko-wordcel .shisuko-wordcel-entry-actions {
+  display: inline-flex;
+  gap: 5px;
+  margin-inline-start: .45em;
+}
+
+.shisuko-wordcel:not([data-pinned]) :is(.shisuko-wordcel-entry-actions, .word-group ~ .word-group,
+    .dictionary ~ .dictionary, .dictionary > details > summary, .tr-grammar, .related,
+    .turkdict-preview-glosses ~ .entry-senses) {
+  display: none;
+}
+
+.shisuko-wordcel:not([data-pinned]) .turkdict-preview-glosses {
+  display: block;
+}
+
+.shisuko-wordcel:not([data-pinned]) [data-preview-meaning]:nth-child(n + 4) {
+  display: none;
 }

@@ -1,6 +1,6 @@
 # Shisu-ko
 
-**Turkish Shisu-ko + Wordcel mod** ? [Set up the combo on macOS](local/MAC-SETUP.md)
+**Turkish Shisu-ko** · [Set up Rust Wordcel and Turkdict on macOS](local/MAC-SETUP.md)
 
 
 [![Tests](https://github.com/Multysquid/shisu-ko/actions/workflows/tests.yml/badge.svg)](https://github.com/Multysquid/shisu-ko/actions/workflows/tests.yml)

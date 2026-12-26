@@ -10,6 +10,7 @@ import queue
 import subprocess
 import tempfile
 from threading import Lock, Thread
+from rust_lookup import lookup
 
 
 PATH = "/wordcel"
@@ -19,8 +20,8 @@ log = logging.getLogger(__name__)
 
 
 class Worker:
-    def __init__(self, python):
-        self.python = python
+    def __init__(self, command):
+        self.command = command
         self.lock = Lock()
         self.process = None
         self.responses = None
@@ -29,11 +30,9 @@ class Worker:
     def start(self):
         if self.process is not None and self.process.poll() is None:
             return
-        if not self.python.is_file():
-            raise OSError("Wordcel’s local Python environment is missing.")
         self.responses = queue.Queue()
         self.process = subprocess.Popen(
-            [str(self.python), "-X", "utf8", "-m", "wordcel.scripts.browser_lookup"],
+            self.command,
             stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True, encoding="utf-8", bufsize=1,
             creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0),
         )
@@ -50,7 +49,11 @@ class Worker:
         process, self.process = self.process, None
         if process is not None and process.poll() is None:
             process.terminate()
-            process.wait(timeout=3)
+            try:
+                process.wait(timeout=3)
+            except subprocess.TimeoutExpired:
+                process.kill()
+                process.wait()
         if process is not None:
             process.stdin.close()
 
@@ -150,8 +153,9 @@ def prepare_media(server, app, session, cue, neighbors, directory, picture_slot)
     return media
 
 
-def install(server, wordcel_python, extension_origin=ORIGIN):
-    worker = Worker(wordcel_python)
+def install(server, executable, dictionaries, extension_origin=ORIGIN, legacy_python=None):
+    worker = Worker([str(executable), "--library", str(dictionaries)])
+    legacy = Worker([str(legacy_python), "-X", "utf8", "-m", "wordcel.scripts.browser_lookup"]) if legacy_python else None
     picture_slot = Lock()
     try:
         worker.start()
@@ -175,8 +179,10 @@ def install(server, wordcel_python, extension_origin=ORIGIN):
                 if not isinstance(request, dict):
                     raise ValueError("Invalid lookup request.")
                 action = request.get("action")
+                if action in ("browse", "audio", "mine") and legacy is None:
+                    return self._json(400, {"ok": False, "error": "Set up Wordcel pronunciation and Anki integration first."})
                 if action == "browse":
-                    return self._json(200, worker.request({"action": "browse", "note": request.get("note")}))
+                    return self._json(200, legacy.request({"action": "browse", "note": request.get("note")}))
                 if action not in ("lookup", "mine", "audio"):
                     raise ValueError("Unknown lookup action.")
                 line, start, end = request.get("line"), request.get("start"), request.get("end")
@@ -188,15 +194,14 @@ def install(server, wordcel_python, extension_origin=ORIGIN):
                     term, reading = request.get("term"), request.get("reading", "")
                     if not all(isinstance(value, str) and len(value) <= 128 for value in (term, reading)):
                         raise ValueError("Invalid pronunciation entry.")
-                    return self._json(200, worker.request(dict(payload, term=term, reading=reading)))
+                    return self._json(200, legacy.request(dict(payload, term=term, reading=reading)))
                 session, cue, neighbors = subtitle_context(server, self.app, request)
                 context = "\n".join(c["text"].strip() for c in neighbors) if cue else line
                 if action == "lookup":
-                    if request.get("view") in ("peek", "pinned"):
-                        payload.update(view=request["view"], details=request.get("details", []))
-                    result = worker.request(payload)
+                    result = lookup(worker, line, start, end)
                     middle = neighbors.index(cue) if cue else 0
-                    return self._json(200, dict(result, context=context, cue=cue["id"] if cue else None,
+                    return self._json(200, dict(result, anki=legacy is not None, audio=legacy is not None,
+                                                context=context, cue=cue["id"] if cue else None,
                                                 session=session.token if session else None,
                                                 before=neighbors[middle - 1]["text"] if middle else "",
                                                 after=neighbors[middle + 1]["text"] if middle + 1 < len(neighbors) else ""))
@@ -208,7 +213,7 @@ def install(server, wordcel_python, extension_origin=ORIGIN):
                 sentence = " ".join(context.split())
                 with tempfile.TemporaryDirectory(prefix="shisuko-wordcel-") as directory:
                     media = prepare_media(server, self.app, session, cue, neighbors, directory, picture_slot)
-                    result = worker.request(dict(payload, context=sentence, media=media, term=term,
+                    result = legacy.request(dict(payload, context=sentence, media=media, term=term,
                                                  reading=reading, selection=selection))
                 if result.get("ok") and self.app.miner is not None:
                     log.info("Wordcel saved note %s from %s at %.2f", result["note"], session.video_id, cue["start"])
