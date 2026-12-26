@@ -9,7 +9,6 @@
     anki: [["circle", { cx: 12, cy: 12, r: 10 }], ["path", { d: "M7 12h10M12 7v10" }]],
     saved: [["circle", { cx: 12, cy: 12, r: 10 }], ["path", { d: "m7 12 3 3 7-7" }]],
     copy: [["rect", { x: 8, y: 8, width: 12, height: 12, rx: 1.5 }], ["path", { d: "M16 8V4H4v12h4" }]],
-    pin: [["path", { d: "m8 3 8 0-1 7 3 3v2H6v-2l3-3-1-7ZM12 15v7" }]],
     close: [["path", { d: "m6 6 12 12M18 6 6 18" }]],
   };
   let active, panel, hoverTimer, frame, observer, pointer, buttons = 0;
@@ -279,7 +278,6 @@
 
   function setPinned(target, pinned) {
     target.pinned = pinned;
-    target.pinButton?.setAttribute("aria-pressed", String(pinned));
     if (!panel) return;
     if (!pinned && !valid(target)) return hide();
     panel.toggleAttribute("data-pinned", pinned);
@@ -530,9 +528,7 @@
     body.append(renderBody(target, result));
     const actions = element("div", "shisuko-wordcel-actions");
     const copy = button("copy", "Copy sentence (Ctrl+C)", () => copyContext(target));
-    target.pinButton = button("pin", "Pin lookup", () => setPinned(target, !target.pinned));
-    target.pinButton.setAttribute("aria-pressed", String(Boolean(target.pinned)));
-    actions.append(status, copy, target.pinButton, button("close", "Close lookup", hide));
+    actions.append(status, copy, button("close", "Close lookup", hide));
     audioHost.tabIndex = -1;
     audioHost.replaceChildren(context, body, readMenu);
     target.audioPage = {
