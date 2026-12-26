@@ -131,6 +131,8 @@
 
 .shisuko-wordcel-entries {
   overflow-wrap: anywhere;
+  .headword { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: start; }
+  .headword > :not(h2, .shisuko-wordcel-entry-actions) { grid-column: 1 / -1; }
   .headword h2 { display: inline }
   .headword > span.metadata { margin-inline-start: .45em }
   .headword > .grammar { margin:0 }
@@ -211,6 +213,8 @@
 }
 
 .shisuko-wordcel .shisuko-wordcel-entry-actions {
+  grid-column: 2;
+  justify-self: end;
   display: inline-flex;
   gap: 5px;
   margin-inline-start: .45em;

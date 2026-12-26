@@ -472,15 +472,13 @@
   }
 
   function entryActions(target, entry, result) {
+    if (!result.anki || result.cue == null) return null;
     const controls = element("span", "shisuko-wordcel-entry-actions");
-    if (result.anki && result.cue != null) {
-      const add = button("anki", "Add to Anki", async control => {
-        if (!control.dataset.note) return mine(target, entry, control, target.status);
-        const answer = await call({ action: "browse", note: Number(control.dataset.note) });
-        if (!answer?.ok) target.status.textContent = answer?.error || "Could not open Anki.";
-      });
-      controls.append(add);
-    }
+    controls.append(button("anki", "Add to Anki", async control => {
+      if (!control.dataset.note) return mine(target, entry, control, target.status);
+      const answer = await call({ action: "browse", note: Number(control.dataset.note) });
+      if (!answer?.ok) target.status.textContent = answer?.error || "Could not open Anki.";
+    }));
     return controls;
   }
 
@@ -503,7 +501,8 @@
     }
     article.querySelectorAll(".word-group > .headword").forEach((heading, index) => {
       const entry = result.entries[index];
-      if (entry) heading.querySelector("h2").after(entryActions(target, entry, result));
+      const controls = entry && entryActions(target, entry, result);
+      if (controls) heading.querySelector("h2").after(controls);
     });
     article.addEventListener("toggle", schedulePosition, true);
     return article;

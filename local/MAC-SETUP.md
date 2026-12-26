@@ -2,6 +2,8 @@
 
 Use Chrome, Python 3.11 or newer, Node.js 22 or newer and Rust 1.101 or newer.
 
+The registered Turkish Chrome build uses Shisu-ko's local server for subtitle transcription and keeps Wordcel lookups and Anki mining tied to its subtitle sessions.
+
 ```bash
 git clone --branch turkish-wordcel --single-branch https://github.com/namidanokisetsu/shisu-ko.git
 git clone --branch experiment/rust-html-parity --recurse-submodules https://github.com/namidanokisetsu/wordcel.git
