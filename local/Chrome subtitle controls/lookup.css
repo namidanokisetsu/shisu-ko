@@ -194,9 +194,29 @@
     display:block; grid-column:1; color:var(--muted); font-variant-numeric:tabular-nums
   }
   & :is(.turkdict,[data-dictionary^="wty-tr-"]) .usage {
-    display:inline-block; padding:.14em .38em; line-height:1.15; border-radius:.25em;
-    background:rgba(104,145,204,.19); font-size:.76em; color:inherit
+    display:inline; color:var(--wc-muted); font-size:.86em; font-weight:400
   }
+  .turkdict:not(.numbered) > details:has(> .entry-senses + .entry-senses) {
+    counter-reset:list-item
+  }
+  .turkdict:not(.numbered) > details:has(> .entry-senses + .entry-senses)
+    > .entry-senses:has(> .sense:not(.continued) .gloss) {
+    display:list-item; list-style:decimal outside; margin-inline-start:1.55em
+  }
+  .freq-dots {
+    --freq-color:#79b9a2; display:inline-flex; align-items:flex-end; gap:.14em; user-select:none
+  }
+  .freq-dots.tier-2 { --freq-color:#83b5bc }
+  .freq-dots.tier-3 { --freq-color:#d3aa70 }
+  .freq-dots.tier-4 { --freq-color:#d47c80 }
+  .freq-dots i {
+    display:block; width:.18em; height:.25em; border-radius:.06em;
+    background:color-mix(in srgb,currentColor 22%,transparent)
+  }
+  .freq-dots i:nth-child(2) { height:.40em }
+  .freq-dots i:nth-child(3) { height:.55em }
+  .freq-dots i:nth-child(4) { height:.70em }
+  .freq-dots i.on { background:var(--freq-color) }
   & .inline-pos { font-size:.86em; font-weight:400; text-transform:none; white-space:nowrap }
   :is(.turkdict,[data-dictionary^="wty-tr-"]) .example-card {
     margin-block-start:.3em; padding:.16em .4em; border-inline-start:.175em solid;

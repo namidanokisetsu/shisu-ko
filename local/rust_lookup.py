@@ -39,7 +39,13 @@ def lookup(worker, line, start, end):
     })
     if not isinstance(result.get("html"), str):
         raise OSError("This wordcel-lookup build does not support rendered search.")
+    content = PopupDocument(result["html"]).content
+    if result["entries"]:
+        content = [
+            node for node in content
+            if isinstance(node, str) or "suggestions" not in node[1].get("class", "").split()
+        ]
     return {
         "ok": True, "entries": result["entries"], "message": result["message"],
-        "content": PopupDocument(result["html"]).content,
+        "content": content,
     }

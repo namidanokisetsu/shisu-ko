@@ -6,7 +6,7 @@ The registered Turkish Chrome build uses Shisu-ko's local server for subtitle tr
 
 ```bash
 git clone --branch turkish-wordcel --single-branch https://github.com/namidanokisetsu/shisu-ko.git
-git clone --branch experiment/rust-html-parity --recurse-submodules https://github.com/namidanokisetsu/wordcel.git
+git clone --branch rust --recurse-submodules https://github.com/namidanokisetsu/wordcel.git
 cd wordcel/experiments/wordcel-web
 cargo build --release --locked --bin wordcel-lookup
 install -d "$HOME/.shisu-ko"

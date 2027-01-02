@@ -259,7 +259,7 @@
     const desired = chromeHeight + body.scrollHeight + 2;
     const placeAbove = above >= desired || above >= below;
     const room = placeAbove ? above : below;
-    body.style.maxHeight = Math.max(50, Math.min(320, room - chromeHeight)) + "px";
+    body.style.maxHeight = Math.max(0, room - chromeHeight) + "px";
     const x = Math.max(left + 8, Math.min(word.left - 8, right - panel.offsetWidth - 8));
     const y = placeAbove ? word.top - panel.offsetHeight - gap : word.bottom + gap;
     panel.style.left = x + "px";
@@ -454,6 +454,10 @@
     if (["rtl", "ltr", "auto"].includes(attrs.dir)) node.dir = attrs.dir;
     if (/^[a-z0-9-]{1,35}$/i.test(attrs.lang || "")) node.lang = attrs.lang;
     if (attrs.title) node.title = attrs.title;
+    if (node.classList.contains("freq-dots")) {
+      node.setAttribute("role", "img");
+      node.setAttribute("aria-label", attrs["aria-label"] || "");
+    }
     if (tag === "section" && Object.hasOwn(attrs, "data-group")) node.dataset.group = "";
     if (tag === "section" && attrs["data-dictionary"]) node.dataset.dictionary = attrs["data-dictionary"];
     if (tag === "details") node.open = Object.hasOwn(attrs, "open");
@@ -461,7 +465,7 @@
     for (const style of (attrs.style || "").split(";")) {
       const [property, value] = style.split(":");
       if (/^(?:font-weight|font-style|font-size|margin-top|padding-(?:top|right|bottom|left)|border-radius|border-color)$/.test(property)
-          && /^(?:bold|italic|#[a-f0-9]{6}|\d+(?:\.\d+)?em)$/i.test(value || "")) {
+          && /^(?:600|bold|italic|#[a-f0-9]{6}|\d+(?:\.\d+)?em)$/i.test(value || "")) {
         node.style.setProperty(property, value);
       }
     }
