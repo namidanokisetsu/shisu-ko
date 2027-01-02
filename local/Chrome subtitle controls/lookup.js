@@ -248,8 +248,8 @@
     const bounds = parent.closest(".html5-video-player")?.getBoundingClientRect();
     const left = Math.max(0, bounds?.left ?? 0);
     const right = Math.min(innerWidth, bounds?.right ?? innerWidth);
-    const top = Math.max(0, bounds?.top ?? 0);
-    const bottom = Math.min(innerHeight, bounds?.bottom ?? innerHeight);
+    const top = active.pinned ? 0 : Math.max(0, bounds?.top ?? 0);
+    const bottom = active.pinned ? innerHeight : Math.min(innerHeight, bounds?.bottom ?? innerHeight);
     const gap = 4;
     const above = Math.max(0, word.top - top - 8);
     const below = Math.max(0, bottom - word.bottom - 8);
@@ -258,7 +258,7 @@
     const chromeHeight = panel.offsetHeight - body.offsetHeight;
     const desired = chromeHeight + body.scrollHeight + 2;
     const placeAbove = above >= desired || above >= below;
-    const room = placeAbove ? above : below;
+    const room = active.pinned ? bottom - top - 8 : placeAbove ? above : below;
     body.style.maxHeight = Math.max(0, room - chromeHeight) + "px";
     const x = Math.max(left + 8, Math.min(word.left - 8, right - panel.offsetWidth - 8));
     const y = placeAbove ? word.top - panel.offsetHeight - gap : word.bottom + gap;
@@ -504,7 +504,11 @@
     article.querySelectorAll(".word-group > .headword").forEach((heading, index) => {
       const entry = result.entries[index];
       const controls = entry && entryActions(target, entry, result);
-      if (controls) heading.querySelector("h2").after(controls);
+      if (!controls) return;
+      const title = heading.querySelector("h2");
+      const bars = title.querySelector(".freq-dots");
+      if (bars) bars.before(controls);
+      else title.after(controls);
     });
     article.addEventListener("toggle", schedulePosition, true);
     return article;

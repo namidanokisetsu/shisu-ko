@@ -133,7 +133,8 @@
   overflow-wrap: anywhere;
   .headword { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: start; }
   .headword > :not(h2, .shisuko-wordcel-entry-actions) { grid-column: 1 / -1; }
-  .headword h2 { display: inline }
+  .headword h2 { display:inline }
+  .headword h2:has(> .freq-dots) { display:flex; grid-column:1 / -1; align-items:baseline; gap:.75em }
   .headword > span.metadata { margin-inline-start: .45em }
   .headword > .grammar { margin:0 }
   .related { color:var(--muted) }
@@ -204,7 +205,7 @@
     display:list-item; list-style:decimal outside; margin-inline-start:1.55em
   }
   .freq-dots {
-    --freq-color:#79b9a2; display:inline-flex; align-items:flex-end; gap:.14em; user-select:none
+    --freq-color:#79b9a2; display:inline-flex; flex:none; align-items:flex-end; gap:.14em; margin-inline-start:auto; user-select:none
   }
   .freq-dots.tier-2 { --freq-color:#83b5bc }
   .freq-dots.tier-3 { --freq-color:#d3aa70 }
